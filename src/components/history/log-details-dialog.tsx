@@ -95,9 +95,11 @@ export function LogDetailsDialog({ log, onClose }: LogDetailsDialogProps) {
                                     <Detail label="Mileage" className="col-span-2">
                                         {log.efficiency !== null
                                             ? `${log.efficiency.toFixed(2)} km/L`
-                                            : log.is_full_tank
-                                                ? 'Needs an earlier full tank'
-                                                : 'Partial fill, counted in the next full tank'}
+                                            : log.missed_fill
+                                                ? 'Not measured, because a fill-up before this was missed'
+                                                : log.is_full_tank
+                                                    ? 'Needs an earlier full tank'
+                                                    : 'Partial fill, counted in the next full tank'}
                                     </Detail>
                                 </>
                             )}
@@ -188,10 +190,16 @@ function EditForm({ log, isPending, error, onSubmit, onCancel }: EditFormProps) 
                 <Input id="edit_date" name="date" type="date" defaultValue={log.date} required />
             </FormField>
             {log.type === 'FUEL' && (
-                <label htmlFor="edit_full_tank" className="flex min-h-11 items-center gap-3 text-sm sm:min-h-0">
-                    <Checkbox id="edit_full_tank" name="is_full_tank" defaultChecked={!!log.is_full_tank} className="size-5" />
-                    Filled to the top
-                </label>
+                <div className="grid gap-1 sm:gap-3">
+                    <label htmlFor="edit_full_tank" className="flex min-h-11 items-center gap-3 text-sm sm:min-h-0">
+                        <Checkbox id="edit_full_tank" name="is_full_tank" defaultChecked={!!log.is_full_tank} className="size-5" />
+                        Filled to the top
+                    </label>
+                    <label htmlFor="edit_missed_fill" className="flex min-h-11 items-center gap-3 text-sm sm:min-h-0">
+                        <Checkbox id="edit_missed_fill" name="missed_fill" defaultChecked={log.missed_fill} className="size-5" />
+                        I missed logging a fill-up before this
+                    </label>
+                </div>
             )}
             <FormField label="Notes" htmlFor="edit_notes">
                 <Textarea id="edit_notes" name="notes" defaultValue={log.notes ?? ''} placeholder="Optional" />

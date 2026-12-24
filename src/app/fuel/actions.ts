@@ -33,6 +33,7 @@ export async function addFuelLog(formData: FormData): Promise<ActionResult> {
         price_per_liter,
         cost,
         is_full_tank: formData.get('is_full_tank') === 'on',
+        missed_fill: formData.get('missed_fill') === 'on',
     })
 
     if (error) {

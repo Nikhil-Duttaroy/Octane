@@ -19,6 +19,8 @@ export interface Log {
     liters: number | null
     price_per_liter: number | null
     is_full_tank: boolean | null
+    /** At least one fill-up before this one was never logged. */
+    missed_fill: boolean
     service_type: string | null
 }
 
@@ -47,6 +49,7 @@ export interface VehicleSummary {
     avgMileage: number | null
     monthCost: number
     lastPrice: number | null
+    usualGap: number | null
     nextService: DueService | null
 }
 

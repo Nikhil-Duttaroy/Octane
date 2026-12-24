@@ -57,6 +57,7 @@ export default async function VehicleDetailsPage({ params }: PageProps) {
                     vehicleName={vehicle.name}
                     currentOdometer={vehicle.current_odometer}
                     lastPrice={stats.lastPrice}
+                    usualGap={stats.usualGap}
                     className="h-12 w-full sm:h-10 sm:w-auto"
                 />
             </header>
@@ -82,7 +83,7 @@ export default async function VehicleDetailsPage({ params }: PageProps) {
                     <ServiceList vehicleId={vehicle.id} currentOdometer={vehicle.current_odometer} schedules={schedules} />
                 </div>
                 <div className="md:col-span-2">
-                    <HistoryList logs={logs} />
+                    <HistoryList vehicleId={vehicle.id} logs={logs} />
                 </div>
             </div>
         </div>

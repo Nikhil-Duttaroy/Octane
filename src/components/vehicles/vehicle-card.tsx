@@ -31,7 +31,7 @@ import type { VehicleSummary } from '@/lib/types'
 import { cn } from '@/lib/utils'
 
 export function VehicleCard({ summary }: { summary: VehicleSummary }) {
-    const { vehicle, avgMileage, monthCost, lastPrice, nextService } = summary
+    const { vehicle, avgMileage, monthCost, lastPrice, usualGap, nextService } = summary
     const [isPending, startTransition] = useTransition()
     const [error, setError] = useState<string | null>(null)
 
@@ -127,6 +127,7 @@ export function VehicleCard({ summary }: { summary: VehicleSummary }) {
                 vehicleName={vehicle.name}
                 currentOdometer={vehicle.current_odometer}
                 lastPrice={lastPrice}
+                usualGap={usualGap}
                 className="relative mt-auto h-12 w-full sm:h-10"
             />
         </Card>

@@ -18,6 +18,7 @@ import {
 import { Input } from '@/components/ui/input'
 import { formatNumber } from '@/lib/format'
 import { litersFor } from '@/lib/fuel'
+import { odometerWarning } from '@/lib/odometer-check'
 
 interface AddFuelDialogProps {
     vehicleId: string
@@ -25,6 +26,8 @@ interface AddFuelDialogProps {
     currentOdometer: number
     /** Price per litre of the previous fill, used as the starting value. */
     lastPrice: number | null
+    /** Typical distance between fill-ups, used to spot typos. */
+    usualGap: number | null
     className?: string
 }
 
@@ -51,16 +54,22 @@ export function AddFuelDialog({ className, ...form }: AddFuelDialogProps) {
 }
 
 /** Separate from the dialog so every opening starts with a fresh form. */
-function FuelForm({ vehicleId, currentOdometer, lastPrice, onSaved }: Omit<AddFuelDialogProps, 'className'> & { onSaved: () => void }) {
+function FuelForm({ vehicleId, currentOdometer, lastPrice, usualGap, onSaved }: Omit<AddFuelDialogProps, 'className'> & { onSaved: () => void }) {
     const [amount, setAmount] = useState('')
     const [price, setPrice] = useState(lastPrice?.toString() ?? '')
     const [odometer, setOdometer] = useState(currentOdometer.toString())
     const [loading, setLoading] = useState(false)
     const [error, setError] = useState<string | null>(null)
+    const [warning, setWarning] = useState<string | null>(null)
     const liters = litersFor(amount, price)
 
     async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
         event.preventDefault()
+
+        // Asked once: saving again without changing the reading confirms it.
+        const doubt = warning ? null : odometerWarning(Number(odometer), currentOdometer, usualGap)
+        if (doubt) return setWarning(doubt)
+
         setLoading(true)
         setError(null)
 
@@ -96,7 +105,7 @@ function FuelForm({ vehicleId, currentOdometer, lastPrice, onSaved }: Omit<AddFu
 
             <div className="grid grid-cols-2 gap-3">
                 <FormField label="Odometer (km)" htmlFor="fuel_odometer" hint={odometerHint(odometer, currentOdometer)}>
-                    <Input id="fuel_odometer" name="odometer_reading" type="number" inputMode="decimal" min="0" step="0.1" value={odometer} onChange={(e) => setOdometer(e.target.value)} required />
+                    <Input id="fuel_odometer" name="odometer_reading" type="number" inputMode="decimal" min="0" step="0.1" value={odometer} onChange={(e) => { setOdometer(e.target.value); setWarning(null) }} required />
                 </FormField>
                 <FormField label="Date" htmlFor="fuel_date">
                     <Input id="fuel_date" name="date" type="date" defaultValue={format(new Date(), 'yyyy-MM-dd')} required />
@@ -111,10 +120,19 @@ function FuelForm({ vehicleId, currentOdometer, lastPrice, onSaved }: Omit<AddFu
                 </span>
             </label>
 
+            <label htmlFor="missed_fill" className="flex min-h-11 items-center gap-3 text-sm sm:min-h-0">
+                <Checkbox id="missed_fill" name="missed_fill" className="size-5" />
+                <span>
+                    I missed logging a fill-up before this
+                    <span className="block text-xs text-muted-foreground">Mileage starts again from the next full tank</span>
+                </span>
+            </label>
+
+            {warning && <p role="alert" className="text-sm text-yellow-500">{warning}</p>}
             <FormError>{error}</FormError>
             <Button type="submit" disabled={loading}>
                 {loading && <Loader2 className="animate-spin" />}
-                Save
+                {warning ? 'Save anyway' : 'Save'}
             </Button>
         </form>
     )

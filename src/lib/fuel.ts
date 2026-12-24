@@ -3,7 +3,8 @@ import type { Log, LogWithEfficiency } from './types'
 /**
  * Mileage is measured from one full tank to the next: how much fuel was used is only
  * known when the tank is back at the same level. Partial fills in between add their
- * litres to the next full tank.
+ * litres to the next full tank. After a missed fill-up the fuel used is unknown, so
+ * measuring starts again from the next full tank.
  */
 export function measureFuel(logs: Log[]) {
     const efficiencies = new Map<string, number>()
@@ -17,6 +18,10 @@ export function measureFuel(logs: Log[]) {
         .sort((a, b) => a.odometer_reading - b.odometer_reading)
 
     for (const log of oldestFirst) {
+        if (log.missed_fill) {
+            lastFull = null
+            litersSinceFull = 0
+        }
         if (!lastFull) {
             if (log.is_full_tank) lastFull = log
             continue
@@ -36,6 +41,16 @@ export function measureFuel(logs: Log[]) {
     return { efficiencies, average: liters > 0 ? distance / liters : null }
 }
 
+/** The middle distance between fill-ups, or null when there are too few to tell. */
+export function usualGap(logs: Log[]): number | null {
+    const readings = logs
+        .filter((log) => log.type === 'FUEL')
+        .map((log) => log.odometer_reading)
+        .sort((a, b) => a - b)
+    const gaps = readings.slice(1).map((reading, i) => reading - readings[i]).sort((a, b) => a - b)
+    return gaps.length < 2 ? null : gaps[Math.floor(gaps.length / 2)]
+}
+
 export function withEfficiency(logs: Log[]): LogWithEfficiency[] {
     const { efficiencies } = measureFuel(logs)
     return logs.map((log) => ({ ...log, efficiency: efficiencies.get(log.id) ?? null }))
@@ -53,6 +68,7 @@ export function summarize(logs: Log[]) {
         avgMileage: measureFuel(logs).average,
         lastLogDate: logs.length > 0 ? logs[0].date : null,
         lastPrice: fuelLogs[0]?.price_per_liter ?? null,
+        usualGap: usualGap(logs),
     }
 }
 
