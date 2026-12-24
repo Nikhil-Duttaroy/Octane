@@ -11,7 +11,7 @@ export async function syncOdometer(supabase: SupabaseClient, vehicleId: string) 
             .from('logs')
             .select('odometer_reading')
             .eq('vehicle_id', vehicleId)
-            .order('odometer_reading', { ascending: false })
+            .order('odometer_reading', { ascending: false, nullsFirst: false })
             .limit(1)
             .maybeSingle(),
     ])

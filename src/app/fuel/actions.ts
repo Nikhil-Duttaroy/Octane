@@ -63,7 +63,7 @@ const loadLogs = cache(async (vehicleId: string): Promise<Log[]> => {
         .from('logs')
         .select('*')
         .eq('vehicle_id', vehicleId)
-        .order('odometer_reading', { ascending: false })
+        .order('odometer_reading', { ascending: false, nullsFirst: false })
         .order('created_at', { ascending: false })
 
     if (error) throw new Error('Failed to load logs', { cause: error })

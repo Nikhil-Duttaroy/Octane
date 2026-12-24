@@ -71,7 +71,7 @@ export async function getVehicleSummaries(): Promise<VehicleSummary[]> {
     const supabase = await createClient()
     const [vehicles, logs, schedules] = await Promise.all([
         getVehicles(),
-        supabase.from('logs').select('*').order('odometer_reading', { ascending: false }),
+        supabase.from('logs').select('*').order('odometer_reading', { ascending: false, nullsFirst: false }),
         supabase.from('service_schedules').select('*'),
     ])
 

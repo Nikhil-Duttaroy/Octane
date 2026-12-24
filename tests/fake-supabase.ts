@@ -65,9 +65,13 @@ export async function startFakeSupabase(port = 0) {
         let rows = tables[table].filter(matches)
         const order = url.searchParams.get('order')?.split(',').map((o) => o.split('.')) ?? []
         rows = [...rows].sort((a, b) => {
-            for (const [column, direction] of order) {
-                const [x, y] = [a[column] as number, b[column] as number]
-                if (x !== y) return (x < y ? -1 : 1) * (direction === 'desc' ? -1 : 1)
+            for (const [column, direction, nulls] of order) {
+                const [x, y] = [a[column] as number | null, b[column] as number | null]
+                if (x === y) continue
+                // Like Postgres: without being told otherwise, nulls come first when descending.
+                const nullsFirst = nulls ? nulls === 'nullsfirst' : direction === 'desc'
+                if (x === null || y === null) return (x === null) === nullsFirst ? -1 : 1
+                return (x < y ? -1 : 1) * (direction === 'desc' ? -1 : 1)
             }
             return 0
         })

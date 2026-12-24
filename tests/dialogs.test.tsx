@@ -3,9 +3,10 @@ import { cleanup, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest'
 import { addFuelLog } from '@/app/fuel/actions'
-import { deleteLog, updateLog } from '@/app/logs/actions'
+import { addExpense, deleteLog, updateLog } from '@/app/logs/actions'
 import { addServiceSchedule, completeServiceSchedule, deleteServiceSchedule } from '@/app/reminders/actions'
 import { deleteVehicle } from '@/app/vehicles/actions'
+import { AddExpenseDialog } from '@/components/expenses/add-expense-dialog'
 import { AddFuelDialog } from '@/components/fuel/add-fuel-dialog'
 import { HistoryList } from '@/components/history/history-list'
 import { AddServiceDialog } from '@/components/reminders/add-service-dialog'
@@ -15,7 +16,7 @@ import type { LogWithEfficiency, VehicleSummary } from '@/lib/types'
 
 // The actions have their own tests against the Supabase stand-in; here they only succeed or fail.
 vi.mock('@/app/fuel/actions', () => ({ addFuelLog: vi.fn() }))
-vi.mock('@/app/logs/actions', () => ({ updateLog: vi.fn(), deleteLog: vi.fn() }))
+vi.mock('@/app/logs/actions', () => ({ addExpense: vi.fn(), updateLog: vi.fn(), deleteLog: vi.fn() }))
 vi.mock('@/app/reminders/actions', () => ({ addServiceSchedule: vi.fn(), completeServiceSchedule: vi.fn(), deleteServiceSchedule: vi.fn() }))
 vi.mock('@/app/vehicles/actions', () => ({ deleteVehicle: vi.fn() }))
 
@@ -29,6 +30,7 @@ beforeAll(() => {
 beforeEach(() => {
     vi.mocked(updateLog).mockReset().mockResolvedValue({ success: true })
     vi.mocked(deleteLog).mockReset().mockResolvedValue({ success: true })
+    vi.mocked(addExpense).mockReset().mockResolvedValue({ success: true })
     vi.mocked(addFuelLog).mockReset().mockResolvedValue({ success: true })
     vi.mocked(completeServiceSchedule).mockReset().mockResolvedValue({ success: true })
 })
@@ -220,4 +222,33 @@ test('a full tank after a missed fill-up says why it has no mileage', async () =
     render(<HistoryList vehicleId="bike" logs={[log('a', 5, { missed_fill: true, efficiency: null })]} />)
     await user.click(screen.getByText('5 L'))
     expect(await screen.findByText(/missed/i)).toBeTruthy()
+})
+
+test('an expense is logged with its category, amount and date', async () => {
+    render(<AddExpenseDialog vehicleId="bike" vehicleName="Duke" />)
+    await click(/expense/i)
+    await click('Toll')
+    await user.type(screen.getByLabelText(/amount/i), '85')
+    await click('Save')
+    const sent = Object.fromEntries(vi.mocked(addExpense).mock.calls[0][0])
+    expect(sent).toMatchObject({ vehicle_id: 'bike', service_type: 'Toll', cost: '85', date: expect.stringMatching(/^\d{4}-\d\d-\d\d$/) })
+})
+
+test('an expense can have a category of its own', async () => {
+    render(<AddExpenseDialog vehicleId="bike" vehicleName="Duke" />)
+    await click(/expense/i)
+    await user.type(screen.getByLabelText(/what for/i), 'Phone mount')
+    await user.type(screen.getByLabelText(/amount/i), '900')
+    await click('Save')
+    expect(vi.mocked(addExpense).mock.calls[0][0].get('service_type')).toBe('Phone mount')
+})
+
+test('an expense in the history has a name, no odometer, and can be edited without one', async () => {
+    render(<HistoryList vehicleId="bike" logs={[log('x', 0, { type: 'EXPENSE', service_type: 'Parking', odometer_reading: null, liters: null, efficiency: null })]} />)
+    expect(screen.queryByText(/km/)).toBeNull()
+    await user.click(screen.getByText('Parking'))
+    await click(/edit/i)
+    expect(screen.queryByLabelText(/odometer/i)).toBeNull()
+    await click(/save/i)
+    expect(Object.fromEntries(vi.mocked(updateLog).mock.calls[0][0])).toMatchObject({ type: 'EXPENSE', service_type: 'Parking' })
 })

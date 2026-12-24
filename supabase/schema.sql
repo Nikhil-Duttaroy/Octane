@@ -32,7 +32,7 @@ create table public.logs (
   vehicle_id uuid references public.vehicles(id) on delete cascade not null,
   date date not null default current_date,
   type log_type not null,
-  odometer_reading numeric not null,
+  odometer_reading numeric, -- only expenses can be without one
   cost numeric default 0,
   notes text,
   
@@ -42,10 +42,11 @@ create table public.logs (
   is_full_tank boolean default false,
   missed_fill boolean not null default false, -- a fill-up before this one was never logged
   
-  -- Service Specific
-  service_type text, -- 'Chain Lube', 'Oil Change', etc.
+  -- Service and expense specific
+  service_type text, -- 'Chain Lube', 'Parking', etc.
   
-  created_at timestamp with time zone default timezone('utc'::text, now()) not null
+  created_at timestamp with time zone default timezone('utc'::text, now()) not null,
+  constraint logs_odometer_needed check (type = 'EXPENSE' or odometer_reading is not null)
 );
 
 -- 4. Enable Row Level Security (RLS)

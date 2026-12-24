@@ -7,6 +7,40 @@ import { requireUser } from '@/lib/supabase/auth'
 import { createClient } from '@/lib/supabase/server'
 import type { ActionResult } from '@/lib/types'
 
+/** Anything that isn't fuel or a service, such as parking or insurance. */
+export async function addExpense(formData: FormData): Promise<ActionResult> {
+    const supabase = await createClient()
+    await requireUser(supabase)
+
+    const vehicle_id = text(formData, 'vehicle_id')
+    const service_type = text(formData, 'service_type')
+    const date = text(formData, 'date')
+    const cost = number(formData, 'cost', 0.01)
+
+    if (!vehicle_id || !service_type || !date || cost === null) {
+        return { error: 'Enter what it was for, the amount and a date' }
+    }
+
+    const { error } = await supabase.from('logs').insert({
+        vehicle_id,
+        type: 'EXPENSE',
+        service_type,
+        date,
+        cost,
+        notes: text(formData, 'notes') || null,
+        odometer_reading: null,
+    })
+
+    if (error) {
+        console.error('Error adding expense:', error)
+        return { error: 'Failed to add the expense' }
+    }
+
+    revalidatePath(`/vehicles/${vehicle_id}`)
+    revalidatePath('/')
+    return { success: true }
+}
+
 export async function updateLog(formData: FormData): Promise<ActionResult> {
     const supabase = await createClient()
     await requireUser(supabase)
@@ -14,21 +48,24 @@ export async function updateLog(formData: FormData): Promise<ActionResult> {
     const id = text(formData, 'id')
     const vehicle_id = text(formData, 'vehicle_id')
     const date = text(formData, 'date')
+    const type = text(formData, 'type')
     const odometer_reading = number(formData, 'odometer_reading')
     const cost = number(formData, 'cost')
 
-    if (!id || !vehicle_id || !date || odometer_reading === null || cost === null) {
-        return { error: 'Enter a date, odometer and cost' }
-    }
+    if (!id || !vehicle_id || !date || cost === null) return { error: 'Enter a date and cost' }
 
     const updates: Record<string, string | number | boolean | null> = {
         date,
-        odometer_reading,
         cost,
         notes: text(formData, 'notes') || null,
     }
 
-    if (formData.get('type') === 'FUEL') {
+    if (type !== 'EXPENSE') {
+        if (odometer_reading === null) return { error: 'Enter the odometer reading' }
+        updates.odometer_reading = odometer_reading
+    }
+
+    if (type === 'FUEL') {
         const liters = number(formData, 'liters', 0.01)
         const price_per_liter = number(formData, 'price_per_liter', 0.01)
         if (liters === null || price_per_liter === null) return { error: 'Enter the litres and price' }
@@ -40,7 +77,7 @@ export async function updateLog(formData: FormData): Promise<ActionResult> {
         })
     } else {
         const service_type = text(formData, 'service_type')
-        if (!service_type) return { error: 'Enter the service type' }
+        if (!service_type) return { error: 'Enter what it was for' }
         updates.service_type = service_type
     }
 

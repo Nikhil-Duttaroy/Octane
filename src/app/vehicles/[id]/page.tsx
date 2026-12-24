@@ -1,10 +1,10 @@
 import { redirect } from 'next/navigation'
 import { ArrowLeft, Bike, Car } from 'lucide-react'
 import Link from 'next/link'
-import { format, parseISO } from 'date-fns'
 import type { ReactNode } from 'react'
 import { getVehicleDetails, getVehicleLogs, getVehicleStats } from '@/app/fuel/actions'
 import { getServiceSchedules } from '@/app/reminders/actions'
+import { AddExpenseDialog } from '@/components/expenses/add-expense-dialog'
 import { AddFuelDialog } from '@/components/fuel/add-fuel-dialog'
 import { MileageChart } from '@/components/fuel/mileage-chart'
 import { HistoryList } from '@/components/history/history-list'
@@ -32,6 +32,10 @@ export default async function VehicleDetailsPage({ params }: PageProps) {
     ])
 
     const Icon = vehicle.type === 'Car' ? Car : Bike
+    const notFuel = [
+        stats.serviceCost > 0 && `${formatMoney(stats.serviceCost)} service`,
+        stats.expenseCost > 0 && `${formatMoney(stats.expenseCost)} other`,
+    ].filter(Boolean)
     const makeAndModel = [vehicle.make, vehicle.model].filter(Boolean).join(' ')
 
     return (
@@ -52,21 +56,24 @@ export default async function VehicleDetailsPage({ params }: PageProps) {
                         </p>
                     </div>
                 </div>
-                <AddFuelDialog
-                    vehicleId={vehicle.id}
-                    vehicleName={vehicle.name}
-                    currentOdometer={vehicle.current_odometer}
-                    lastPrice={stats.lastPrice}
-                    usualGap={stats.usualGap}
-                    className="h-12 w-full sm:h-10 sm:w-auto"
-                />
+                <div className="flex gap-3">
+                    <AddExpenseDialog vehicleId={vehicle.id} vehicleName={vehicle.name} className="h-12 sm:h-10" />
+                    <AddFuelDialog
+                        vehicleId={vehicle.id}
+                        vehicleName={vehicle.name}
+                        currentOdometer={vehicle.current_odometer}
+                        lastPrice={stats.lastPrice}
+                        usualGap={stats.usualGap}
+                        className="h-12 flex-1 sm:h-10"
+                    />
+                </div>
             </header>
 
             <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border bg-border sm:grid-cols-4">
                 <Stat label="Average mileage" value={stats.avgMileage?.toFixed(1) ?? '–'} unit="km/L" note={stats.avgMileage === null && 'Needs two full tanks'} />
-                <Stat label="Total spent" value={formatMoney(stats.totalCost)} note={stats.totalCost > stats.fuelCost && `${formatMoney(stats.totalCost - stats.fuelCost)} on service`} />
+                <Stat label="Total spent" value={formatMoney(stats.totalCost)} note={notFuel.join(' · ')} />
+                <Stat label="Cost per km" value={stats.costPerKm === null ? '–' : `₹${stats.costPerKm.toFixed(2)}`} note={stats.costPerKm === null ? 'After 500 km of logs' : 'Everything included'} />
                 <Stat label="Fuel used" value={stats.totalLiters.toFixed(1)} unit="L" />
-                <Stat label="Last log" value={stats.lastLogDate ? format(parseISO(stats.lastLogDate), 'd MMM') : '–'} />
             </dl>
 
             {/* Phones: chart, service, history. Wider: service sits beside the other two. */}
