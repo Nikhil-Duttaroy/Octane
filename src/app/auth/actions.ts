@@ -2,6 +2,7 @@
 
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
+import { isUnavailable } from '@/lib/supabase/auth'
 import { createClient } from '@/lib/supabase/server'
 
 export async function login(formData: FormData) {
@@ -21,7 +22,14 @@ export async function login(formData: FormData) {
     })
 
     if (error) {
-        redirect('/login?error=Could not authenticate user')
+        console.error('Error sending magic link:', error)
+        const reason =
+            error.status === 429
+                ? 'Too many emails requested. Please wait a while and try again.'
+                : isUnavailable(error)
+                    ? "Can't reach the login service right now. Please try again later."
+                    : 'Could not send the sign-in email. Please check the address.'
+        redirect(`/login?error=${encodeURIComponent(reason)}`)
     }
 
     revalidatePath('/', 'layout')

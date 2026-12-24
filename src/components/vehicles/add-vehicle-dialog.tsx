@@ -1,19 +1,19 @@
 'use client'
 
+import { Loader2, Plus } from 'lucide-react'
 import { useState } from 'react'
 import { addVehicle } from '@/app/vehicles/actions'
+import { FormError, FormField } from '@/components/form-field'
 import { Button } from '@/components/ui/button'
 import {
     Dialog,
     DialogContent,
     DialogDescription,
-    DialogFooter,
     DialogHeader,
     DialogTitle,
     DialogTrigger,
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
 import {
     Select,
     SelectContent,
@@ -21,9 +21,8 @@ import {
     SelectTrigger,
     SelectValue,
 } from '@/components/ui/select'
-import { Loader2, Plus } from 'lucide-react'
 
-export function AddVehicleDialog() {
+export function AddVehicleDialog({ variant = 'default' }: { variant?: 'default' | 'outline' }) {
     const [open, setOpen] = useState(false)
     const [loading, setLoading] = useState(false)
     const [error, setError] = useState<string | null>(null)
@@ -34,16 +33,10 @@ export function AddVehicleDialog() {
         setError(null)
 
         try {
-            const formData = new FormData(event.currentTarget)
-            const result = await addVehicle(formData)
-
-            if (result?.error) {
-                setError(result.error)
-                return
-            }
-
-            setOpen(false)
-        } catch (err) {
+            const result = await addVehicle(new FormData(event.currentTarget))
+            if (result.error) setError(result.error)
+            else setOpen(false)
+        } catch {
             setError('Failed to save. Please check your connection and try again.')
         } finally {
             setLoading(false)
@@ -53,98 +46,48 @@ export function AddVehicleDialog() {
     return (
         <Dialog open={open} onOpenChange={setOpen}>
             <DialogTrigger asChild>
-                <Button className="w-full sm:w-auto bg-primary text-primary-foreground hover:bg-primary/90">
-                    <Plus className="mr-2 h-4 w-4" />
-                    Add Vehicle
+                <Button variant={variant}>
+                    <Plus />
+                    Add vehicle
                 </Button>
             </DialogTrigger>
-            <DialogContent className="sm:max-w-[425px]">
+            <DialogContent>
                 <DialogHeader>
-                    <DialogTitle>Add New Vehicle</DialogTitle>
-                    <DialogDescription>
-                        Track fuel and maintenance for your bike or car.
-                    </DialogDescription>
+                    <DialogTitle>Add vehicle</DialogTitle>
+                    <DialogDescription>Track fuel and maintenance for your bike or car.</DialogDescription>
                 </DialogHeader>
-                <form onSubmit={handleSubmit} className="grid gap-4 py-4">
-                    <div className="grid grid-cols-4 items-center gap-4">
-                        <Label htmlFor="type" className="text-right">
-                            Type
-                        </Label>
-                        <div className="col-span-3">
+                <form onSubmit={handleSubmit} className="grid gap-4">
+                    <div className="grid grid-cols-2 gap-3">
+                        <FormField label="Nickname" htmlFor="name">
+                            <Input id="name" name="name" placeholder="The Beast" required />
+                        </FormField>
+                        <FormField label="Type" htmlFor="type">
                             <Select name="type" required defaultValue="Bike">
-                                <SelectTrigger>
+                                <SelectTrigger id="type">
                                     <SelectValue placeholder="Select type" />
                                 </SelectTrigger>
                                 <SelectContent>
-                                    <SelectItem value="Bike">Bike / Motorcycle</SelectItem>
-                                    <SelectItem value="Car">Car</SelectItem>
+                                    <SelectItem value="Bike">Motorcycle</SelectItem>
                                     <SelectItem value="Scooter">Scooter</SelectItem>
+                                    <SelectItem value="Car">Car</SelectItem>
                                 </SelectContent>
                             </Select>
-                        </div>
+                        </FormField>
+                        <FormField label="Make" htmlFor="make">
+                            <Input id="make" name="make" placeholder="KTM" required />
+                        </FormField>
+                        <FormField label="Model" htmlFor="model">
+                            <Input id="model" name="model" placeholder="Duke 390" />
+                        </FormField>
                     </div>
-                    <div className="grid grid-cols-4 items-center gap-4">
-                        <Label htmlFor="name" className="text-right">
-                            Nickname
-                        </Label>
-                        <Input
-                            id="name"
-                            name="name"
-                            placeholder="e.g. The Beast"
-                            className="col-span-3"
-                            required
-                        />
-                    </div>
-                    <div className="grid grid-cols-4 items-center gap-4">
-                        <Label htmlFor="make" className="text-right">
-                            Make
-                        </Label>
-                        <Input
-                            id="make"
-                            name="make"
-                            placeholder="e.g. KTM"
-                            className="col-span-3"
-                            required
-                        />
-                    </div>
-                    <div className="grid grid-cols-4 items-center gap-4">
-                        <Label htmlFor="model" className="text-right">
-                            Model
-                        </Label>
-                        <Input
-                            id="model"
-                            name="model"
-                            placeholder="e.g. Duke 390"
-                            className="col-span-3"
-                        />
-                    </div>
-                    <div className="grid grid-cols-4 items-center gap-4">
-                        <Label htmlFor="initial_odometer" className="text-right">
-                            Odometer
-                        </Label>
-                        <div className="col-span-3 relative">
-                            <Input
-                                id="initial_odometer"
-                                name="initial_odometer"
-                                type="number"
-                                step="0.1"
-                                placeholder="0"
-                                required
-                            />
-                            <span className="absolute right-3 top-2.5 text-xs text-muted-foreground">
-                                km
-                            </span>
-                        </div>
-                    </div>
-                    <DialogFooter className="flex-col gap-2 sm:flex-row">
-                        {error && (
-                            <p className="text-sm text-destructive text-center sm:text-left flex-1">{error}</p>
-                        )}
-                        <Button type="submit" disabled={loading} className="w-full sm:w-auto">
-                            {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                            Save Vehicle
-                        </Button>
-                    </DialogFooter>
+                    <FormField label="Odometer now (km)" htmlFor="initial_odometer">
+                        <Input id="initial_odometer" name="initial_odometer" type="number" inputMode="decimal" min="0" step="0.1" placeholder="0" required />
+                    </FormField>
+                    <FormError>{error}</FormError>
+                    <Button type="submit" disabled={loading}>
+                        {loading && <Loader2 className="animate-spin" />}
+                        Save vehicle
+                    </Button>
                 </form>
             </DialogContent>
         </Dialog>

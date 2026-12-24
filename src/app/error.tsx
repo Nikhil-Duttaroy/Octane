@@ -1,6 +1,7 @@
 'use client'
 
-import { useEffect } from 'react'
+import { startTransition, useEffect } from 'react'
+import { useRouter } from 'next/navigation'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { AlertTriangle, RefreshCw } from 'lucide-react'
@@ -11,6 +12,16 @@ interface ErrorBoundaryProps {
 }
 
 export default function Error({ error, reset }: ErrorBoundaryProps) {
+    const router = useRouter()
+
+    // reset() alone re-renders the same failed result; refresh() fetches the data again.
+    const retry = () => {
+        startTransition(() => {
+            router.refresh()
+            reset()
+        })
+    }
+
     useEffect(() => {
         // Log to error reporting service
         console.error('Application Error:', error)
@@ -27,14 +38,14 @@ export default function Error({ error, reset }: ErrorBoundaryProps) {
                 </CardHeader>
                 <CardContent className="text-center space-y-4">
                     <p className="text-muted-foreground text-sm">
-                        We encountered an unexpected error. This could be a temporary issue.
+                        This page couldn&apos;t be loaded. If the database is briefly unreachable, trying again in a moment usually helps.
                     </p>
                     {error.message && (
                         <p className="text-xs text-muted-foreground bg-muted p-2 rounded font-mono">
                             {error.message}
                         </p>
                     )}
-                    <Button onClick={reset} className="gap-2">
+                    <Button onClick={retry} className="gap-2">
                         <RefreshCw className="h-4 w-4" />
                         Try Again
                     </Button>

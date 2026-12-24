@@ -1,182 +1,206 @@
 'use client'
 
-import { format } from 'date-fns'
-import { Fuel, Wrench, Gauge, Banknote, Edit2, TrendingUp } from 'lucide-react'
-import { useState, useTransition } from 'react'
+import { format, parseISO } from 'date-fns'
+import { Fuel, Pencil, Trash2, Wrench } from 'lucide-react'
+import { useState, useTransition, type ReactNode } from 'react'
 
+import {
+    AlertDialog,
+    AlertDialogAction,
+    AlertDialogCancel,
+    AlertDialogContent,
+    AlertDialogDescription,
+    AlertDialogFooter,
+    AlertDialogHeader,
+    AlertDialogTitle,
+    AlertDialogTrigger,
+} from '@/components/ui/alert-dialog'
+import { FormError, FormField } from '@/components/form-field'
 import { Button } from '@/components/ui/button'
+import { Checkbox } from '@/components/ui/checkbox'
 import {
     Dialog,
     DialogContent,
     DialogDescription,
-    DialogFooter,
     DialogHeader,
     DialogTitle,
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
-import { updateLog } from '@/app/reminders/actions' // Borrowing from reminders for now, should move to shared
+import { deleteLog, updateLog } from '@/app/logs/actions'
 import { Textarea } from '@/components/ui/textarea'
+import { formatMoney, formatNumber } from '@/lib/format'
+import type { ActionResult, LogWithEfficiency } from '@/lib/types'
 import { cn } from '@/lib/utils'
 
 interface LogDetailsDialogProps {
-    log: any
-    isOpen: boolean
+    log: LogWithEfficiency
     onClose: () => void
-    isLatest: boolean
 }
 
-export function LogDetailsDialog({ log, isOpen, onClose, isLatest }: LogDetailsDialogProps) {
+export function LogDetailsDialog({ log, onClose }: LogDetailsDialogProps) {
     const [isEditing, setIsEditing] = useState(false)
+    const [error, setError] = useState<string | null>(null)
     const [isPending, startTransition] = useTransition()
 
-    if (!log) return null
+    const run = (action: () => Promise<ActionResult>) => {
+        setError(null)
+        startTransition(async () => {
+            try {
+                const result = await action()
+                if (result.error) setError(result.error)
+                else onClose()
+            } catch {
+                setError('Something went wrong. Please check your connection and try again.')
+            }
+        })
+    }
 
     const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
         e.preventDefault()
         const formData = new FormData(e.currentTarget)
         formData.append('id', log.id)
         formData.append('vehicle_id', log.vehicle_id)
-
-        startTransition(async () => {
-            const result = await updateLog(formData)
-            if (result.success) {
-                setIsEditing(false)
-                onClose()
-            }
-        })
+        formData.append('type', log.type)
+        run(() => updateLog(formData))
     }
 
-    const Icon = log.type === 'SERVICE' ? Wrench : Fuel
-    const colorClass = log.type === 'SERVICE' ? 'text-orange-500 bg-orange-500/10' : 'text-blue-500 bg-blue-500/10'
+    const isService = log.type === 'SERVICE'
+    const Icon = isService ? Wrench : Fuel
+    const colorClass = isService ? 'bg-orange-500/10 text-orange-400' : 'bg-blue-500/10 text-blue-400'
 
     return (
-        <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
-            <DialogContent className="sm:max-w-[425px]">
-                <DialogHeader>
-                    <div className="flex items-center gap-4">
-                        <div className={cn("p-3 rounded-full", colorClass)}>
-                            <Icon className="h-6 w-6" />
-                        </div>
-                        <div>
-                            <DialogTitle>{log.type === 'SERVICE' ? 'Service Record' : 'Fuel Log'}</DialogTitle>
-                            <DialogDescription>
-                                {format(new Date(log.date), 'MMMM d, yyyy')}
-                            </DialogDescription>
-                        </div>
+        <Dialog open onOpenChange={(open) => !open && onClose()}>
+            <DialogContent>
+                <DialogHeader className="flex-row items-center gap-3">
+                    <span className={cn('rounded-full p-2.5', colorClass)}>
+                        <Icon className="size-5" />
+                    </span>
+                    <div className="space-y-1.5">
+                        <DialogTitle>{isService ? log.service_type : 'Fuel'}</DialogTitle>
+                        <DialogDescription>{format(parseISO(log.date), 'd MMMM yyyy')}</DialogDescription>
                     </div>
                 </DialogHeader>
 
-                {!isEditing ? (
-                    <div className="grid gap-6 py-4">
-                        <div className="grid grid-cols-2 gap-4">
-                            <div className="space-y-1">
-                                <Label className="text-xs text-muted-foreground">Odometer</Label>
-                                <div className="flex items-center gap-2 font-medium">
-                                    <Gauge className="h-4 w-4 text-muted-foreground" />
-                                    {log.odometer_reading.toLocaleString()} km
-                                </div>
-                            </div>
-                            <div className="space-y-1">
-                                <Label className="text-xs text-muted-foreground">Cost</Label>
-                                <div className="flex items-center gap-2 font-medium">
-                                    <Banknote className="h-4 w-4 text-muted-foreground" />
-                                    ₹{log.cost}
-                                </div>
-                            </div>
-                        </div>
-
-                        {log.type === 'FUEL' ? (
-                            <div className="grid grid-cols-2 gap-4">
-                                <div className="space-y-1">
-                                    <Label className="text-xs text-muted-foreground">Volume</Label>
-                                    <div className="font-medium">{log.liters} L</div>
-                                </div>
-                                <div className="space-y-1">
-                                    <Label className="text-xs text-muted-foreground">Price/L</Label>
-                                    <div className="font-medium">₹{log.price_per_liter}</div>
-                                </div>
-                                <div className="space-y-1 col-span-2">
-                                    <Label className="text-xs text-muted-foreground">Efficiency (Mileage)</Label>
-                                    <div className="font-medium flex items-center gap-2">
-                                        <TrendingUp className="h-4 w-4 text-green-500" />
-                                        {log.efficiency > 0 ? `${log.efficiency.toFixed(2)} km/L` : 'N/A'}
-                                    </div>
-                                </div>
-                            </div>
-                        ) : (
-                            <div className="space-y-1">
-                                <Label className="text-xs text-muted-foreground">Service Type</Label>
-                                <div className="font-medium">{log.service_type}</div>
-                            </div>
-                        )}
-
-                        {log.notes && (
-                            <div className="space-y-1 bg-muted/50 p-3 rounded-md text-sm italic text-muted-foreground">
-                                "{log.notes}"
-                            </div>
-                        )}
-                    </div>
+                {isEditing ? (
+                    <EditForm log={log} isPending={isPending} error={error} onSubmit={handleSubmit} onCancel={() => setIsEditing(false)} />
                 ) : (
-                    <form id="edit-form" onSubmit={handleSubmit} className="grid gap-4 py-4">
-                        <div className="grid grid-cols-2 gap-4">
-                            <div className="space-y-2">
-                                <Label>Odometer</Label>
-                                <Input name="odometer_reading" type="number" step="0.1" defaultValue={log.odometer_reading} required />
-                            </div>
-                            <div className="space-y-2">
-                                <Label>Cost (₹)</Label>
-                                <Input name="cost" type="number" step="0.01" defaultValue={log.cost} required />
-                            </div>
-                        </div>
+                    <>
+                        <dl className="grid grid-cols-2 gap-4 rounded-lg bg-muted p-4">
+                            <Detail label="Cost">{formatMoney(log.cost ?? 0)}</Detail>
+                            <Detail label="Odometer">{formatNumber(log.odometer_reading)} km</Detail>
+                            {log.type === 'FUEL' && (
+                                <>
+                                    <Detail label="Volume">{formatNumber(log.liters ?? 0)} L</Detail>
+                                    <Detail label="Price per litre">{formatMoney(log.price_per_liter ?? 0)}</Detail>
+                                    <Detail label="Mileage" className="col-span-2">
+                                        {log.efficiency !== null
+                                            ? `${log.efficiency.toFixed(2)} km/L`
+                                            : log.is_full_tank
+                                                ? 'Needs an earlier full tank'
+                                                : 'Partial fill, counted in the next full tank'}
+                                    </Detail>
+                                </>
+                            )}
+                            {log.notes && <Detail label="Notes" className="col-span-2">{log.notes}</Detail>}
+                        </dl>
 
-                        {log.type === 'FUEL' ? (
-                            <div className="grid grid-cols-2 gap-4">
-                                <div className="space-y-2">
-                                    <Label>Liters</Label>
-                                    <Input name="liters" type="number" step="0.01" defaultValue={log.liters} required />
-                                </div>
-                                <div className="space-y-2">
-                                    <Label>Price/L</Label>
-                                    <Input name="price_per_liter" type="number" step="0.01" defaultValue={log.price_per_liter} required />
-                                </div>
-                            </div>
-                        ) : (
-                            <div className="space-y-2">
-                                <Label>Service Type</Label>
-                                <Input name="service_type" defaultValue={log.service_type} required />
-                            </div>
-                        )}
-
-                        <div className="space-y-2">
-                            <Label>Notes</Label>
-                            <Textarea name="notes" defaultValue={log.notes} placeholder="Optional notes..." />
-                        </div>
-                    </form>
-                )}
-
-                <DialogFooter className="flex-row justify-between sm:justify-between items-center bg-muted/30 -mx-6 -mb-6 p-4 mt-2">
-                    {isEditing ? (
-                        <div className="flex w-full gap-2">
-                            <Button type="button" variant="outline" className="flex-1" onClick={() => setIsEditing(false)}>Cancel</Button>
-                            <Button type="submit" form="edit-form" className="flex-1" disabled={isPending}>
-                                Save Changes
+                        <FormError>{error}</FormError>
+                        <div className="grid grid-cols-2 gap-3">
+                            <AlertDialog>
+                                <AlertDialogTrigger asChild>
+                                    <Button variant="outline" className="text-destructive hover:text-destructive" disabled={isPending}>
+                                        <Trash2 />
+                                        Delete
+                                    </Button>
+                                </AlertDialogTrigger>
+                                <AlertDialogContent>
+                                    <AlertDialogHeader>
+                                        <AlertDialogTitle>Delete this log?</AlertDialogTitle>
+                                        <AlertDialogDescription>
+                                            This can&apos;t be undone. Mileage and totals will be recalculated.
+                                            {isService && ' The service reminder stays as it is now.'}
+                                        </AlertDialogDescription>
+                                    </AlertDialogHeader>
+                                    <AlertDialogFooter>
+                                        <AlertDialogCancel>Cancel</AlertDialogCancel>
+                                        <AlertDialogAction variant="destructive" onClick={() => run(() => deleteLog(log.id, log.vehicle_id))}>
+                                            Delete
+                                        </AlertDialogAction>
+                                    </AlertDialogFooter>
+                                </AlertDialogContent>
+                            </AlertDialog>
+                            <Button variant="outline" onClick={() => setIsEditing(true)} disabled={isPending}>
+                                <Pencil />
+                                Edit
                             </Button>
                         </div>
-                    ) : (
-                        <>
-                            {/* Placeholder for Delete Logic if needed */}
-                            <div />
-                            {isLatest && (
-                                <Button onClick={() => setIsEditing(true)} variant="secondary" className="gap-2">
-                                    <Edit2 className="h-4 w-4" />
-                                    Edit Record
-                                </Button>
-                            )}
-                        </>
-                    )}
-                </DialogFooter>
+                    </>
+                )}
             </DialogContent>
         </Dialog>
+    )
+}
+
+function Detail({ label, className, children }: { label: string; className?: string; children: ReactNode }) {
+    return (
+        <div className={className}>
+            <dt className="text-xs text-muted-foreground">{label}</dt>
+            <dd className="font-medium">{children}</dd>
+        </div>
+    )
+}
+
+interface EditFormProps {
+    log: LogWithEfficiency
+    isPending: boolean
+    error: string | null
+    onSubmit: (event: React.FormEvent<HTMLFormElement>) => void
+    onCancel: () => void
+}
+
+function EditForm({ log, isPending, error, onSubmit, onCancel }: EditFormProps) {
+    return (
+        <form onSubmit={onSubmit} className="grid gap-4">
+            {log.type !== 'FUEL' && (
+                <FormField label="Service" htmlFor="edit_service">
+                    <Input id="edit_service" name="service_type" defaultValue={log.service_type ?? ''} required />
+                </FormField>
+            )}
+            <div className="grid grid-cols-2 gap-3">
+                <FormField label="Cost (₹)" htmlFor="edit_cost">
+                    <Input id="edit_cost" name="cost" type="number" inputMode="decimal" min="0" step="0.01" defaultValue={log.cost ?? 0} required />
+                </FormField>
+                <FormField label="Odometer (km)" htmlFor="edit_odometer">
+                    <Input id="edit_odometer" name="odometer_reading" type="number" inputMode="decimal" min="0" step="0.1" defaultValue={log.odometer_reading} required />
+                </FormField>
+                {log.type === 'FUEL' && (
+                    <>
+                        <FormField label="Litres" htmlFor="edit_liters">
+                            <Input id="edit_liters" name="liters" type="number" inputMode="decimal" min="0.01" step="0.01" defaultValue={log.liters ?? undefined} required />
+                        </FormField>
+                        <FormField label="Price per litre (₹)" htmlFor="edit_price">
+                            <Input id="edit_price" name="price_per_liter" type="number" inputMode="decimal" min="0.01" step="0.01" defaultValue={log.price_per_liter ?? undefined} required />
+                        </FormField>
+                    </>
+                )}
+            </div>
+            <FormField label="Date" htmlFor="edit_date">
+                <Input id="edit_date" name="date" type="date" defaultValue={log.date} required />
+            </FormField>
+            {log.type === 'FUEL' && (
+                <label htmlFor="edit_full_tank" className="flex min-h-11 items-center gap-3 text-sm sm:min-h-0">
+                    <Checkbox id="edit_full_tank" name="is_full_tank" defaultChecked={!!log.is_full_tank} className="size-5" />
+                    Filled to the top
+                </label>
+            )}
+            <FormField label="Notes" htmlFor="edit_notes">
+                <Textarea id="edit_notes" name="notes" defaultValue={log.notes ?? ''} placeholder="Optional" />
+            </FormField>
+            <FormError>{error}</FormError>
+            <div className="grid grid-cols-2 gap-3">
+                <Button type="button" variant="outline" onClick={onCancel}>Cancel</Button>
+                <Button type="submit" disabled={isPending}>Save changes</Button>
+            </div>
+        </form>
     )
 }

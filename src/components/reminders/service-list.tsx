@@ -1,13 +1,9 @@
 'use client'
 
-import { deleteServiceSchedule, completeServiceSchedule } from '@/app/reminders/actions'
-import { AddServiceDialog } from './add-service-dialog'
-import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import { Progress } from '@/components/ui/progress'
-import { Badge } from '@/components/ui/badge'
-import { Trash2, CheckCircle2 } from 'lucide-react'
-import { useTransition } from 'react'
+import { AlertTriangle, Trash2 } from 'lucide-react'
+import { useState, useTransition } from 'react'
+import { deleteServiceSchedule } from '@/app/reminders/actions'
+import { FormError } from '@/components/form-field'
 import {
     AlertDialog,
     AlertDialogAction,
@@ -18,120 +14,106 @@ import {
     AlertDialogHeader,
     AlertDialogTitle,
     AlertDialogTrigger,
-} from "@/components/ui/alert-dialog"
+} from '@/components/ui/alert-dialog'
+import { Button } from '@/components/ui/button'
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { Progress } from '@/components/ui/progress'
+import { formatNumber } from '@/lib/format'
+import { describeDue, dueServices } from '@/lib/services'
+import type { DueService, ServiceSchedule } from '@/lib/types'
+import { cn } from '@/lib/utils'
+import { AddServiceDialog } from './add-service-dialog'
+import { CompleteServiceDialog } from './complete-service-dialog'
 
 interface ServiceListProps {
     vehicleId: string
     currentOdometer: number
-    schedules: any[]
+    schedules: ServiceSchedule[]
+}
+
+const STATUS = {
+    overdue: { text: 'text-destructive', bar: 'bg-destructive/20 [&>div]:bg-destructive' },
+    soon: { text: 'text-yellow-500', bar: 'bg-yellow-500/20 [&>div]:bg-yellow-500' },
+    ok: { text: 'text-muted-foreground', bar: '' },
 }
 
 export function ServiceList({ vehicleId, currentOdometer, schedules }: ServiceListProps) {
     const [isPending, startTransition] = useTransition()
+    const [error, setError] = useState<string | null>(null)
 
     const handleDelete = (id: string) => {
+        setError(null)
         startTransition(async () => {
-            await deleteServiceSchedule(id, vehicleId)
-        })
-    }
-
-    const handleComplete = (id: string, type: string) => {
-        startTransition(async () => {
-            await completeServiceSchedule(id, vehicleId, currentOdometer, type)
+            try {
+                const result = await deleteServiceSchedule(id, vehicleId)
+                if (result.error) setError(result.error)
+            } catch {
+                setError('Failed to delete. Please check your connection and try again.')
+            }
         })
     }
 
     return (
-        <Card>
-            <CardHeader className="flex flex-row items-center justify-between pb-2">
-                <CardTitle className="text-lg font-medium">Service Schedules</CardTitle>
+        <Card className="gap-4 py-5">
+            <CardHeader className="flex items-center justify-between px-5">
+                <CardTitle>Service due</CardTitle>
                 <AddServiceDialog vehicleId={vehicleId} currentOdometer={currentOdometer} />
             </CardHeader>
-            <CardContent className="grid gap-6">
-                {schedules.length === 0 ? (
-                    <p className="text-sm text-muted-foreground">No maintenance reminders set.</p>
-                ) : (
-                    schedules.map((schedule) => {
-                        const nextDue = schedule.last_service_odo + schedule.interval_km
-                        const distanceLeft = nextDue - currentOdometer
-                        const percentage = Math.min(100, Math.max(0, ((currentOdometer - schedule.last_service_odo) / schedule.interval_km) * 100))
-
-                        const isDue = distanceLeft <= 0
-                        const isWarning = distanceLeft < 100 // Warning if < 100km left
-
-                        return (
-                            <div key={schedule.id} className="space-y-2">
-                                <div className="flex items-center justify-between">
-                                    <div className="flex items-center gap-2">
-                                        <h4 className="font-semibold text-sm">{schedule.service_type}</h4>
-                                        {isDue && <Badge variant="destructive" className="text-[10px] h-5 px-1.5">DUE</Badge>}
-                                        {!isDue && isWarning && <Badge variant="secondary" className="text-yellow-500 bg-yellow-500/10 text-[10px] h-5 px-1.5">SOON</Badge>}
-                                    </div>
-                                    <div className="flex items-center gap-1">
-                                        <AlertDialog>
-                                            <AlertDialogTrigger asChild>
-                                                <Button variant="ghost" size="icon" className="h-6 w-6 text-green-600 hover:text-green-700 hover:bg-green-100 dark:hover:bg-green-900/20" title="Mark as Done">
-                                                    <CheckCircle2 className="h-4 w-4" />
-                                                </Button>
-                                            </AlertDialogTrigger>
-                                            <AlertDialogContent>
-                                                <AlertDialogHeader>
-                                                    <AlertDialogTitle>Complete Service?</AlertDialogTitle>
-                                                    <AlertDialogDescription>
-                                                        Mark <b>{schedule.service_type}</b> as done at <b>{currentOdometer} km</b>?
-                                                        <br /><br />
-                                                        This will:<br />
-                                                        1. Reset the reminder.<br />
-                                                        2. Add an entry to your service history.
-                                                    </AlertDialogDescription>
-                                                </AlertDialogHeader>
-                                                <AlertDialogFooter>
-                                                    <AlertDialogCancel>Cancel</AlertDialogCancel>
-                                                    <AlertDialogAction onClick={() => handleComplete(schedule.id, schedule.service_type)} className="bg-green-600 hover:bg-green-700 text-white">
-                                                        Confirm Done
-                                                    </AlertDialogAction>
-                                                </AlertDialogFooter>
-                                            </AlertDialogContent>
-                                        </AlertDialog>
-
-                                        <AlertDialog>
-                                            <AlertDialogTrigger asChild>
-                                                <Button variant="ghost" size="icon" className="h-6 w-6 text-muted-foreground hover:text-destructive" title="Delete Reminder">
-                                                    <Trash2 className="h-3 w-3" />
-                                                </Button>
-                                            </AlertDialogTrigger>
-                                            <AlertDialogContent>
-                                                <AlertDialogHeader>
-                                                    <AlertDialogTitle>Delete Reminder?</AlertDialogTitle>
-                                                    <AlertDialogDescription>
-                                                        Are you sure you want to remove the reminder for <b>{schedule.service_type}</b>?
-                                                    </AlertDialogDescription>
-                                                </AlertDialogHeader>
-                                                <AlertDialogFooter>
-                                                    <AlertDialogCancel>Cancel</AlertDialogCancel>
-                                                    <AlertDialogAction onClick={() => handleDelete(schedule.id)}>Delete</AlertDialogAction>
-                                                </AlertDialogFooter>
-                                            </AlertDialogContent>
-                                        </AlertDialog>
-                                    </div>
-                                </div>
-
-                                <div className="flex items-center justify-between text-xs text-muted-foreground">
-                                    <span>Last: {schedule.last_service_odo} km</span>
-                                    <span>Next: {nextDue} km</span>
-                                </div>
-
-                                <div className="space-y-1">
-                                    <Progress value={percentage} className={isDue ? "bg-destructive/20 text-destructive [&>div]:bg-destructive" : ""} />
-                                    <p className={`text-xs text-right ${isDue ? "text-destructive font-bold" : "text-muted-foreground"}`}>
-                                        {isDue ? `${Math.abs(distanceLeft)} km overdue` : `${distanceLeft} km remaining`}
-                                    </p>
-                                </div>
-                            </div>
-                        )
-                    })
+            <CardContent className={cn('space-y-5 px-5', isPending && 'opacity-50')}>
+                <FormError>{error}</FormError>
+                {schedules.length === 0 && (
+                    <p className="text-sm text-muted-foreground">No reminders yet. Add one for oil, chain lube or tyres.</p>
                 )}
+                {dueServices(schedules, currentOdometer).map((service) => (
+                    <ServiceRow key={service.id} service={service} currentOdometer={currentOdometer} onDelete={() => handleDelete(service.id)} />
+                ))}
             </CardContent>
         </Card>
+    )
+}
+
+function ServiceRow({ service, currentOdometer, onDelete }: { service: DueService; currentOdometer: number; onDelete: () => void }) {
+    const status = STATUS[service.status]
+    const due = describeDue(service, formatNumber)
+
+    return (
+        <div className="space-y-2">
+            <div className="flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                    <h3 className="truncate font-medium">{service.service_type}</h3>
+                    <p className="text-xs text-muted-foreground">Last {formatNumber(service.last_service_odo ?? 0)} km</p>
+                </div>
+                <div className="flex shrink-0 items-center gap-1">
+                    <CompleteServiceDialog schedule={service} currentOdometer={currentOdometer} />
+                    <AlertDialog>
+                        <AlertDialogTrigger asChild>
+                            <Button variant="ghost" size="icon" className="text-muted-foreground hover:text-destructive" aria-label={`Delete ${service.service_type} reminder`}>
+                                <Trash2 />
+                            </Button>
+                        </AlertDialogTrigger>
+                        <AlertDialogContent>
+                            <AlertDialogHeader>
+                                <AlertDialogTitle>Delete this reminder?</AlertDialogTitle>
+                                <AlertDialogDescription>
+                                    You&apos;ll stop being reminded about {service.service_type}. Your service history stays.
+                                </AlertDialogDescription>
+                            </AlertDialogHeader>
+                            <AlertDialogFooter>
+                                <AlertDialogCancel>Cancel</AlertDialogCancel>
+                                <AlertDialogAction variant="destructive" onClick={onDelete}>Delete</AlertDialogAction>
+                            </AlertDialogFooter>
+                        </AlertDialogContent>
+                    </AlertDialog>
+                </div>
+            </div>
+            <Progress value={service.progress} className={status.bar} aria-label={`${service.service_type} interval used`} />
+            <div className="flex items-center justify-between gap-2 text-sm">
+                <p className={cn('flex items-center gap-1.5', status.text)}>
+                    {service.status !== 'ok' && <AlertTriangle className="size-3.5 shrink-0" />}
+                    {due.charAt(0).toUpperCase() + due.slice(1)}
+                </p>
+                <p className="text-xs text-muted-foreground">at {formatNumber((service.last_service_odo ?? 0) + service.interval_km)} km</p>
+            </div>
+        </div>
     )
 }

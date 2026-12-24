@@ -55,9 +55,9 @@ alter table public.logs enable row level security;
 -- 5. RLS Policies (Users can only see/edit their own data)
 
 -- Profiles
-create policy "Public profiles are viewable by everyone."
+create policy "Users can view own profile."
   on profiles for select
-  using ( true );
+  using ( auth.uid() = id );
 
 create policy "Users can insert their own profile."
   on profiles for insert

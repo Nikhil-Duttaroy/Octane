@@ -20,7 +20,8 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#020617",
+  themeColor: "#050505",
+  interactiveWidget: "resizes-content", // keeps bottom sheets above the on-screen keyboard
 };
 
 // Force theme update
