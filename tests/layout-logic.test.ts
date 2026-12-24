@@ -5,7 +5,7 @@ import { dueServices } from '@/lib/services'
 import type { Log, LogWithEfficiency } from '@/lib/types'
 
 const log = (id: string, date: string, odometer_reading: number, extra: Partial<LogWithEfficiency> = {}): LogWithEfficiency => ({
-    id, vehicle_id: 'bike', type: 'FUEL', date, odometer_reading, cost: 100, notes: null, liters: 1, price_per_liter: 100, is_full_tank: true, service_type: null, efficiency: null, ...extra,
+    id, vehicle_id: 'bike', type: 'FUEL', date, odometer_reading, cost: 100, notes: null, liters: 1, price_per_liter: 100, is_full_tank: true, missed_fill: false, service_type: null, efficiency: null, ...extra,
 })
 
 describe('litres from the amount paid', () => {

@@ -82,11 +82,12 @@ export async function getVehicleSummaries(): Promise<VehicleSummary[]> {
     return vehicles.map((vehicle) => {
         const ownLogs = (logs.data as Log[]).filter((log) => log.vehicle_id === vehicle.id)
         const ownSchedules = (schedules.data as ServiceSchedule[]).filter((s) => s.vehicle_id === vehicle.id)
-        const { avgMileage, lastPrice } = summarize(ownLogs)
+        const { avgMileage, lastPrice, usualGap } = summarize(ownLogs)
         return {
             vehicle,
             avgMileage,
             lastPrice,
+            usualGap,
             monthCost: spentInMonth(ownLogs, month),
             nextService: dueServices(ownSchedules, vehicle.current_odometer)[0] ?? null,
         }

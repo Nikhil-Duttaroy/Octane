@@ -40,6 +40,7 @@ create table public.logs (
   liters numeric,
   price_per_liter numeric,
   is_full_tank boolean default false,
+  missed_fill boolean not null default false, -- a fill-up before this one was never logged
   
   -- Service Specific
   service_type text, -- 'Chain Lube', 'Oil Change', etc.

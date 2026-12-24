@@ -38,7 +38,7 @@ const user = userEvent.setup()
 const click = async (name: string | RegExp) => user.click(await screen.findByRole('button', { name }))
 
 const log = (id: string, liters: number, extra: Partial<LogWithEfficiency> = {}): LogWithEfficiency => ({
-    id, vehicle_id: 'bike', type: 'FUEL', date: '2026-01-05', odometer_reading: 1200, cost: 500, notes: null, liters, price_per_liter: 100, is_full_tank: true, service_type: null, efficiency: 40, ...extra,
+    id, vehicle_id: 'bike', type: 'FUEL', date: '2026-01-05', odometer_reading: 1200, cost: 500, notes: null, liters, price_per_liter: 100, is_full_tank: true, missed_fill: false, service_type: null, efficiency: 40, ...extra,
 })
 const schedule = { id: 'oil', vehicle_id: 'bike', service_type: 'Oil', interval_km: 3000, last_service_odo: 1000, last_service_date: null }
 
@@ -47,11 +47,12 @@ const summary: VehicleSummary = {
     avgMileage: 36.36,
     monthCost: 1150,
     lastPrice: 102.5,
+    usualGap: 300,
     nextService: { ...schedule, service_type: 'Chain Lube', kmLeft: -100, status: 'overdue', progress: 100 },
 }
 
 test('closing a log while editing does not leave the next one in edit mode', async () => {
-    render(<HistoryList logs={[log('new', 5), log('old', 7)]} />)
+    render(<HistoryList vehicleId="bike" logs={[log('new', 5), log('old', 7)]} />)
     await user.click(screen.getByText('5 L'))
     await click(/edit/i)
     await click('Close')
@@ -60,7 +61,7 @@ test('closing a log while editing does not leave the next one in edit mode', asy
 })
 
 test('older logs can be edited too', async () => {
-    render(<HistoryList logs={[log('new', 5), log('old', 7)]} />)
+    render(<HistoryList vehicleId="bike" logs={[log('new', 5), log('old', 7)]} />)
     await user.click(screen.getByText('7 L'))
     await click(/edit/i)
     await click(/save/i)
@@ -68,7 +69,7 @@ test('older logs can be edited too', async () => {
 })
 
 test('a log is only deleted after confirming', async () => {
-    render(<HistoryList logs={[log('new', 5)]} />)
+    render(<HistoryList vehicleId="bike" logs={[log('new', 5)]} />)
     await user.click(screen.getByText('5 L'))
     await click(/delete/i)
     expect(deleteLog).not.toHaveBeenCalled()
@@ -78,7 +79,7 @@ test('a log is only deleted after confirming', async () => {
 
 test('a failed edit stays open and says why', async () => {
     vi.mocked(updateLog).mockResolvedValue({ error: 'Failed to update log' })
-    render(<HistoryList logs={[log('new', 5)]} />)
+    render(<HistoryList vehicleId="bike" logs={[log('new', 5)]} />)
     await user.click(screen.getByText('5 L'))
     await click(/edit/i)
     await click(/save/i)
@@ -87,7 +88,7 @@ test('a failed edit stays open and says why', async () => {
 })
 
 test('partial fills are labelled in the history', () => {
-    render(<HistoryList logs={[log('a', 5, { is_full_tank: false, efficiency: null })]} />)
+    render(<HistoryList vehicleId="bike" logs={[log('a', 5, { is_full_tank: false, efficiency: null })]} />)
     expect(screen.getAllByText('Partial').length).toBeGreaterThan(0)
 })
 
@@ -150,7 +151,7 @@ test('fuel can be logged from the dashboard card with the amount paid and last p
 })
 
 test('the fuel form points out an odometer that has not moved', async () => {
-    render(<AddFuelDialog vehicleId="bike" vehicleName="Duke" currentOdometer={1200} lastPrice={null} />)
+    render(<AddFuelDialog vehicleId="bike" vehicleName="Duke" currentOdometer={1200} lastPrice={null} usualGap={null} />)
     await click(/log fuel/i)
     expect(screen.getByText(/same as your last reading/i)).toBeTruthy()
     await user.clear(screen.getByLabelText(/odometer/i))
@@ -166,7 +167,7 @@ test('the vehicle card shows mileage, this month and the overdue service', () =>
 })
 
 test('history shows a heading for each month', () => {
-    render(<HistoryList logs={[log('dec', 5, { date: '2026-12-01' }), log('nov', 7, { date: '2026-11-20' })]} />)
+    render(<HistoryList vehicleId="bike" logs={[log('dec', 5, { date: '2026-12-01' }), log('nov', 7, { date: '2026-11-20' })]} />)
     expect(screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent)).toEqual(['December 2026', 'November 2026'])
 })
 
@@ -178,4 +179,45 @@ test('picking a preset sets the reminder interval', async () => {
     await click('3,000 km')
     await click(/set reminder/i)
     expect(vi.mocked(addServiceSchedule).mock.calls[0][0].get('interval_km')).toBe('3000')
+})
+
+test('an odometer far above the usual distance has to be confirmed before it is saved', async () => {
+    render(<AddFuelDialog vehicleId="bike" vehicleName="Duke" currentOdometer={1200} lastPrice={100} usualGap={300} />)
+    await click(/log fuel/i)
+    await user.type(screen.getByLabelText(/amount paid/i), '500')
+    await user.clear(screen.getByLabelText(/odometer/i))
+    await user.type(screen.getByLabelText(/odometer/i), '15000')
+    await click('Save')
+    expect(addFuelLog).not.toHaveBeenCalled()
+    expect(await screen.findByRole('alert')).toHaveProperty('textContent', expect.stringContaining('13,800 km'))
+    await click('Save anyway')
+    expect(vi.mocked(addFuelLog).mock.calls[0][0].get('odometer_reading')).toBe('15000')
+})
+
+test('correcting a questioned odometer goes back to a normal save', async () => {
+    render(<AddFuelDialog vehicleId="bike" vehicleName="Duke" currentOdometer={1200} lastPrice={100} usualGap={300} />)
+    await click(/log fuel/i)
+    await user.type(screen.getByLabelText(/amount paid/i), '500')
+    await user.clear(screen.getByLabelText(/odometer/i))
+    await user.type(screen.getByLabelText(/odometer/i), '15000')
+    await click('Save')
+    await user.type(screen.getByLabelText(/odometer/i), '{Backspace}')
+    expect(screen.queryByRole('alert')).toBeNull()
+    await click('Save')
+    expect(vi.mocked(addFuelLog).mock.calls[0][0].get('odometer_reading')).toBe('1500')
+})
+
+test('a missed fill-up can be marked while logging fuel', async () => {
+    render(<AddFuelDialog vehicleId="bike" vehicleName="Duke" currentOdometer={1200} lastPrice={100} usualGap={300} />)
+    await click(/log fuel/i)
+    await user.type(screen.getByLabelText(/amount paid/i), '500')
+    await user.click(screen.getByLabelText(/missed/i))
+    await click('Save')
+    expect(vi.mocked(addFuelLog).mock.calls[0][0].get('missed_fill')).toBe('on')
+})
+
+test('a full tank after a missed fill-up says why it has no mileage', async () => {
+    render(<HistoryList vehicleId="bike" logs={[log('a', 5, { missed_fill: true, efficiency: null })]} />)
+    await user.click(screen.getByText('5 L'))
+    expect(await screen.findByText(/missed/i)).toBeTruthy()
 })

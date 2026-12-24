@@ -1,8 +1,9 @@
 'use client'
 
 import { format, parseISO } from 'date-fns'
-import { Fuel, Wrench } from 'lucide-react'
+import { Download, Fuel, Wrench } from 'lucide-react'
 import { useState } from 'react'
+import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { formatMoney, formatNumber } from '@/lib/format'
 import { groupByMonth } from '@/lib/fuel'
@@ -10,14 +11,22 @@ import type { LogWithEfficiency } from '@/lib/types'
 import { cn } from '@/lib/utils'
 import { LogDetailsDialog } from './log-details-dialog'
 
-export function HistoryList({ logs }: { logs: LogWithEfficiency[] }) {
+export function HistoryList({ vehicleId, logs }: { vehicleId: string; logs: LogWithEfficiency[] }) {
     const [selectedLog, setSelectedLog] = useState<LogWithEfficiency | null>(null)
 
     return (
         <>
             <Card className="gap-4 py-5">
-                <CardHeader className="px-5">
+                <CardHeader className="flex items-center justify-between px-5">
                     <CardTitle>History</CardTitle>
+                    {logs.length > 0 && (
+                        <Button asChild variant="outline" size="sm">
+                            <a href={`/vehicles/${vehicleId}/export`} download>
+                                <Download />
+                                Export
+                            </a>
+                        </Button>
+                    )}
                 </CardHeader>
                 <CardContent className="space-y-6 px-5">
                     {logs.length === 0 && (

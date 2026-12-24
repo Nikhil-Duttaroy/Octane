@@ -32,7 +32,12 @@ export async function updateLog(formData: FormData): Promise<ActionResult> {
         const liters = number(formData, 'liters', 0.01)
         const price_per_liter = number(formData, 'price_per_liter', 0.01)
         if (liters === null || price_per_liter === null) return { error: 'Enter the litres and price' }
-        Object.assign(updates, { liters, price_per_liter, is_full_tank: formData.get('is_full_tank') === 'on' })
+        Object.assign(updates, {
+            liters,
+            price_per_liter,
+            is_full_tank: formData.get('is_full_tank') === 'on',
+            missed_fill: formData.get('missed_fill') === 'on',
+        })
     } else {
         const service_type = text(formData, 'service_type')
         if (!service_type) return { error: 'Enter the service type' }
