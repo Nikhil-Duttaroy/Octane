@@ -9,3 +9,6 @@ export function today(now = new Date()): string {
 }
 
 export const currentMonth = (now = new Date()): string => today(now).slice(0, 7)
+
+/** Whole days from one YYYY-MM-DD date to another. Negative when `to` is earlier. */
+export const daysBetween = (from: string, to: string): number => Math.round((Date.parse(to) - Date.parse(from)) / 86_400_000)

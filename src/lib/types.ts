@@ -33,13 +33,22 @@ export interface ServiceSchedule {
     id: string
     vehicle_id: string
     service_type: string
-    interval_km: number
+    /** Repeats after this distance. Null when it only depends on a date. */
+    interval_km: number | null
     last_service_odo: number | null
     last_service_date: string | null
+    /** The next date it is due. Null when it only depends on distance. */
+    due_date: string | null
+    /** How long until the date after that. Null when the date doesn't repeat. */
+    interval_months: number | null
+    /** The last notification sent for this due date: 7, 1 or 0 days ahead. */
+    notified_stage: number | null
+    notified_on: string | null
 }
 
 export interface DueService extends ServiceSchedule {
-    kmLeft: number
+    kmLeft: number | null
+    daysLeft: number | null
     status: 'overdue' | 'soon' | 'ok'
     /** How much of the interval has been used, 0 to 100. */
     progress: number

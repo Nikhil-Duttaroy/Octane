@@ -56,7 +56,7 @@ test('the current month follows Indian time, not the server clock', () => {
 
 describe('services due', () => {
     const schedule = (service_type: string, interval_km: number, last_service_odo: number | null) => ({
-        id: service_type, vehicle_id: 'bike', service_type, interval_km, last_service_odo, last_service_date: null,
+        id: service_type, vehicle_id: 'bike', service_type, interval_km, last_service_odo, last_service_date: null, interval_months: null, due_date: null, notified_stage: null, notified_on: null,
     })
 
     test('the most urgent comes first', () => {

@@ -16,7 +16,7 @@ export const USER = {
 
 /** In-memory stand-in for the parts of Supabase's HTTP API that Octane calls. */
 export async function startFakeSupabase(port = 0) {
-    const tables: Record<string, Row[]> = { vehicles: [], logs: [], service_schedules: [] }
+    const tables: Record<string, Row[]> = { vehicles: [], logs: [], service_schedules: [], push_subscriptions: [] }
     let failure: Failure = () => undefined
     let nextId = 1
 
@@ -43,11 +43,18 @@ export async function startFakeSupabase(port = 0) {
         const table = url.pathname.replace('/rest/v1/', '')
         if (!tables[table]) return send(404, { code: '42P01', message: `no table ${table}` })
 
-        const filters = [...url.searchParams].filter(([, v]) => v.startsWith('eq.'))
-        const matches = (row: Row) => filters.every(([k, v]) => String(row[k]) === v.slice(3))
+        const filters = [...url.searchParams].filter(([, v]) => /^(eq|gte)\./.test(v))
+        const matches = (row: Row) =>
+            filters.every(([k, v]) => (v.startsWith('eq.') ? String(row[k]) === v.slice(3) : String(row[k]) >= v.slice(4)))
 
         if (method === 'POST') {
             const body = await readJson(req)
+            const key = url.searchParams.get('on_conflict')
+            const existing = key && tables[table].find((row) => row[key] === body[key])
+            if (existing) {
+                Object.assign(existing, body)
+                return send(201)
+            }
             tables[table].push({ id: `row-${nextId++}`, created_at: new Date().toISOString(), ...withDefaults(table, body) })
             const wantsRow = req.headers.prefer?.includes('return=representation')
             return wantsRow ? send(201, single(req, [tables[table].at(-1)!])) : send(201)
