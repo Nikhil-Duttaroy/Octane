@@ -93,8 +93,8 @@ test('the dashboard summary keeps each vehicle\'s numbers separate', async () =>
         { ...fuel('x', 50000, 30, true, 3000), vehicle_id: 'car', date: '2026-12-01' },
     ]
     supabase.tables.service_schedules = [
-        { id: 'oil', vehicle_id: 'bike', service_type: 'Oil', interval_km: 3000, last_service_odo: 1000, last_service_date: null, created_at: '2026-01-01' },
-        { id: 'chain', vehicle_id: 'bike', service_type: 'Chain', interval_km: 300, last_service_odo: 1000, last_service_date: null, created_at: '2026-01-01' },
+        { id: 'oil', vehicle_id: 'bike', service_type: 'Oil', interval_km: 3000, last_service_odo: 1000, last_service_date: null, due_date: null, interval_months: null, created_at: '2026-01-01' },
+        { id: 'chain', vehicle_id: 'bike', service_type: 'Chain', interval_km: 300, last_service_odo: 1000, last_service_date: null, due_date: null, interval_months: null, created_at: '2026-01-01' },
     ]
 
     const summaries = await getVehicleSummaries()

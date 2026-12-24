@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { addMonths, format } from 'date-fns'
 import { afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest'
 import { addFuelLog } from '@/app/fuel/actions'
 import { addExpense, deleteLog, updateLog } from '@/app/logs/actions'
@@ -42,7 +43,7 @@ const click = async (name: string | RegExp) => user.click(await screen.findByRol
 const log = (id: string, liters: number, extra: Partial<LogWithEfficiency> = {}): LogWithEfficiency => ({
     id, vehicle_id: 'bike', type: 'FUEL', date: '2026-01-05', odometer_reading: 1200, cost: 500, notes: null, liters, price_per_liter: 100, is_full_tank: true, missed_fill: false, service_type: null, efficiency: 40, ...extra,
 })
-const schedule = { id: 'oil', vehicle_id: 'bike', service_type: 'Oil', interval_km: 3000, last_service_odo: 1000, last_service_date: null }
+const schedule = { id: 'oil', vehicle_id: 'bike', service_type: 'Oil', interval_km: 3000, last_service_odo: 1000, last_service_date: null, interval_months: null, due_date: null, notified_stage: null, notified_on: null }
 
 const summary: VehicleSummary = {
     vehicle: { id: 'bike', name: 'Duke', type: 'Bike', make: null, model: null, initial_odometer: 0, current_odometer: 1200 },
@@ -50,7 +51,7 @@ const summary: VehicleSummary = {
     monthCost: 1150,
     lastPrice: 102.5,
     usualGap: 300,
-    nextService: { ...schedule, service_type: 'Chain Lube', kmLeft: -100, status: 'overdue', progress: 100 },
+    nextService: { ...schedule, service_type: 'Chain Lube', kmLeft: -100, daysLeft: null, status: 'overdue', progress: 100 },
 }
 
 test('closing a log while editing does not leave the next one in edit mode', async () => {
@@ -98,7 +99,7 @@ test('a reminder that fails to save stays open and says why', async () => {
     vi.mocked(addServiceSchedule).mockResolvedValue({ error: 'Failed to add service schedule' })
     render(<AddServiceDialog vehicleId="bike" currentOdometer={1000} />)
     await click(/add reminder/i)
-    await user.type(screen.getByLabelText('Service'), 'Oil')
+    await user.type(screen.getByLabelText('What for'), 'Oil')
     await click(/set reminder/i)
     expect(await screen.findByText('Failed to add service schedule')).toBeTruthy()
 })
@@ -107,7 +108,7 @@ test('losing the connection while saving a reminder is reported', async () => {
     vi.mocked(addServiceSchedule).mockRejectedValue(new Error('network'))
     render(<AddServiceDialog vehicleId="bike" currentOdometer={1000} />)
     await click(/add reminder/i)
-    await user.type(screen.getByLabelText('Service'), 'Oil')
+    await user.type(screen.getByLabelText('What for'), 'Oil')
     await click(/set reminder/i)
     expect(await screen.findByText(/check your connection/i)).toBeTruthy()
 })
@@ -177,7 +178,7 @@ test('picking a preset sets the reminder interval', async () => {
     vi.mocked(addServiceSchedule).mockReset().mockResolvedValue({ success: true })
     render(<AddServiceDialog vehicleId="bike" currentOdometer={1000} />)
     await click(/add reminder/i)
-    await user.type(screen.getByLabelText('Service'), 'Oil')
+    await user.type(screen.getByLabelText('What for'), 'Oil')
     await click('3,000 km')
     await click(/set reminder/i)
     expect(vi.mocked(addServiceSchedule).mock.calls[0][0].get('interval_km')).toBe('3000')
@@ -251,4 +252,58 @@ test('an expense in the history has a name, no odometer, and can be edited witho
     expect(screen.queryByLabelText(/odometer/i)).toBeNull()
     await click(/save/i)
     expect(Object.fromEntries(vi.mocked(updateLog).mock.calls[0][0])).toMatchObject({ type: 'EXPENSE', service_type: 'Parking' })
+})
+
+const sentReminder = () => Object.fromEntries(vi.mocked(addServiceSchedule).mock.calls[0][0])
+
+test('the insurance preset asks for an expiry date and nothing about distance', async () => {
+    vi.mocked(addServiceSchedule).mockReset().mockResolvedValue({ success: true })
+    render(<AddServiceDialog vehicleId="bike" currentOdometer={1000} />)
+    await click(/add reminder/i)
+    await click('Insurance')
+    expect(screen.queryByLabelText(/km/i)).toBeNull()
+    fireEvent.change(screen.getByLabelText('Due on'), { target: { value: '2027-03-01' } })
+    await click(/set reminder/i)
+    expect(sentReminder()).toEqual({ vehicle_id: 'bike', service_type: 'Insurance', due_date: '2027-03-01', interval_months: '12' })
+})
+
+test('a reminder can use a distance and a date together', async () => {
+    vi.mocked(addServiceSchedule).mockReset().mockResolvedValue({ success: true })
+    render(<AddServiceDialog vehicleId="bike" currentOdometer={1000} />)
+    await click(/add reminder/i)
+    await user.type(screen.getByLabelText('What for'), 'Oil')
+    await click('Both')
+    await click('6 months')
+    await click(/set reminder/i)
+    expect(sentReminder()).toMatchObject({
+        interval_km: '500', last_service_odo: '1000', interval_months: '6', due_date: format(addMonths(new Date(), 6), 'yyyy-MM-dd'),
+    })
+})
+
+test('a date reminder does not have to repeat', async () => {
+    vi.mocked(addServiceSchedule).mockReset().mockResolvedValue({ success: true })
+    render(<AddServiceDialog vehicleId="bike" currentOdometer={1000} />)
+    await click(/add reminder/i)
+    await click('PUC')
+    await click('Never')
+    fireEvent.change(screen.getByLabelText('Due on'), { target: { value: '2027-03-01' } })
+    await click(/set reminder/i)
+    expect(sentReminder().interval_months).toBe('')
+})
+
+const insurance = { ...schedule, id: 'ins', service_type: 'Insurance', interval_km: null, last_service_odo: null, due_date: '2099-03-01', interval_months: 12 }
+
+test('marking insurance done suggests next year and does not ask for the odometer', async () => {
+    render(<ServiceList vehicleId="bike" currentOdometer={1200} schedules={[insurance]} />)
+    expect(screen.getByText('on 1 Mar 2099')).toBeTruthy()
+    await click(/mark insurance as done/i)
+    expect(screen.queryByLabelText(/odometer/i)).toBeNull()
+    await click(/confirm done/i)
+    expect(Object.fromEntries(vi.mocked(completeServiceSchedule).mock.calls[0][0])).toMatchObject({ id: 'ins', next_due_date: '2100-03-01' })
+})
+
+test('something renewed late counts from today', async () => {
+    render(<ServiceList vehicleId="bike" currentOdometer={1200} schedules={[{ ...insurance, due_date: '2020-03-01' }]} />)
+    await click(/mark insurance as done/i)
+    expect((screen.getByLabelText(/next due/i) as HTMLInputElement).value).toBe(format(addMonths(new Date(), 12), 'yyyy-MM-dd'))
 })
