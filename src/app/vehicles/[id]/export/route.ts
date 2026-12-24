@@ -16,7 +16,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
     const vehicle = await getVehicleDetails(id)
     if (!vehicle) return new Response('Vehicle not found', { status: 404 })
 
-    const logs = (await getVehicleLogs(id)).sort((a, b) => a.date.localeCompare(b.date) || a.odometer_reading - b.odometer_reading)
+    const logs = (await getVehicleLogs(id)).sort((a, b) => a.date.localeCompare(b.date) || (a.odometer_reading ?? 0) - (b.odometer_reading ?? 0))
     const rows = logs.map((log) => {
         const isFuel = log.type === 'FUEL'
         return [

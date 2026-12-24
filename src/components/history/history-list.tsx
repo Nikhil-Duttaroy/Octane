@@ -1,7 +1,7 @@
 'use client'
 
 import { format, parseISO } from 'date-fns'
-import { Download, Fuel, Wrench } from 'lucide-react'
+import { Download } from 'lucide-react'
 import { useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -10,6 +10,7 @@ import { groupByMonth } from '@/lib/fuel'
 import type { LogWithEfficiency } from '@/lib/types'
 import { cn } from '@/lib/utils'
 import { LogDetailsDialog } from './log-details-dialog'
+import { LOG_STYLE } from './log-style'
 
 export function HistoryList({ vehicleId, logs }: { vehicleId: string; logs: LogWithEfficiency[] }) {
     const [selectedLog, setSelectedLog] = useState<LogWithEfficiency | null>(null)
@@ -60,11 +61,11 @@ export function HistoryList({ vehicleId, logs }: { vehicleId: string; logs: LogW
 
 function LogRow({ log, onClick }: { log: LogWithEfficiency; onClick: () => void }) {
     const isFuel = log.type === 'FUEL'
-    const Icon = isFuel ? Fuel : Wrench
+    const { Icon, color } = LOG_STYLE[log.type]
 
     return (
         <button type="button" onClick={onClick} className="-mx-2 flex w-[calc(100%+1rem)] cursor-pointer items-center gap-3 rounded-md px-2 py-3 text-left transition-colors outline-none hover:bg-muted focus-visible:ring-[3px] focus-visible:ring-ring/50">
-            <span className={cn('rounded-full p-2', isFuel ? 'bg-blue-500/10 text-blue-400' : 'bg-orange-500/10 text-orange-400')}>
+            <span className={cn('rounded-full p-2', color)}>
                 <Icon className="size-4" />
             </span>
             <span className="min-w-0 flex-1">
@@ -79,7 +80,8 @@ function LogRow({ log, onClick }: { log: LogWithEfficiency; onClick: () => void 
                     )}
                 </span>
                 <span className="block text-xs text-muted-foreground">
-                    {format(parseISO(log.date), 'd MMM')} · {formatNumber(log.odometer_reading)} km
+                    {format(parseISO(log.date), 'd MMM')}
+                    {log.odometer_reading !== null && ` · ${formatNumber(log.odometer_reading)} km`}
                 </span>
             </span>
             <span className="text-right">

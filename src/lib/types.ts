@@ -13,7 +13,8 @@ export interface Log {
     vehicle_id: string
     type: 'FUEL' | 'SERVICE' | 'EXPENSE' | 'TRIP'
     date: string
-    odometer_reading: number
+    /** Only expenses can be without one. */
+    odometer_reading: number | null
     cost: number | null
     notes: string | null
     liters: number | null
@@ -21,6 +22,7 @@ export interface Log {
     is_full_tank: boolean | null
     /** At least one fill-up before this one was never logged. */
     missed_fill: boolean
+    /** What was done or bought. Null for fuel. */
     service_type: string | null
 }
 

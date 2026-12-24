@@ -1,5 +1,8 @@
 import type { Log, LogWithEfficiency } from './types'
 
+type FuelLog = Log & { type: 'FUEL'; odometer_reading: number }
+const isFuel = (log: Log): log is FuelLog => log.type === 'FUEL'
+
 /**
  * Mileage is measured from one full tank to the next: how much fuel was used is only
  * known when the tank is back at the same level. Partial fills in between add their
@@ -8,14 +11,12 @@ import type { Log, LogWithEfficiency } from './types'
  */
 export function measureFuel(logs: Log[]) {
     const efficiencies = new Map<string, number>()
-    let lastFull: Log | null = null
+    let lastFull: FuelLog | null = null
     let litersSinceFull = 0
     let distance = 0
     let liters = 0
 
-    const oldestFirst = logs
-        .filter((log) => log.type === 'FUEL')
-        .sort((a, b) => a.odometer_reading - b.odometer_reading)
+    const oldestFirst = logs.filter(isFuel).sort((a, b) => a.odometer_reading - b.odometer_reading)
 
     for (const log of oldestFirst) {
         if (log.missed_fill) {
@@ -44,7 +45,7 @@ export function measureFuel(logs: Log[]) {
 /** The middle distance between fill-ups, or null when there are too few to tell. */
 export function usualGap(logs: Log[]): number | null {
     const readings = logs
-        .filter((log) => log.type === 'FUEL')
+        .filter(isFuel)
         .map((log) => log.odometer_reading)
         .sort((a, b) => a - b)
     const gaps = readings.slice(1).map((reading, i) => reading - readings[i]).sort((a, b) => a - b)
@@ -58,15 +59,31 @@ export function withEfficiency(logs: Log[]): LogWithEfficiency[] {
 
 const sum = (values: (number | null)[]) => values.reduce<number>((total, value) => total + (value ?? 0), 0)
 
+/**
+ * What each logged kilometre cost, or null until there are enough of them. The first tank
+ * is left out, because it was filled where the measured distance starts being driven and
+ * every later fill replaces what was burnt.
+ */
+function costPerKm(logs: Log[], fuelLogs: FuelLog[], totalCost: number): number | null {
+    const readings = logs.map((log) => log.odometer_reading).filter((reading) => reading !== null)
+    const distance = Math.max(...readings) - Math.min(...readings)
+    if (readings.length === 0 || distance < 500) return null
+    return (totalCost - (fuelLogs.at(-1)?.cost ?? 0)) / distance
+}
+
 /** Totals for one vehicle. Expects logs with the highest odometer first. */
 export function summarize(logs: Log[]) {
-    const fuelLogs = logs.filter((log) => log.type === 'FUEL')
+    const fuelLogs = logs.filter(isFuel)
+    const costOf = (type: Log['type']) => sum(logs.filter((log) => log.type === type).map((log) => log.cost))
+    const totalCost = sum(logs.map((log) => log.cost))
     return {
-        totalCost: sum(logs.map((log) => log.cost)),
-        fuelCost: sum(fuelLogs.map((log) => log.cost)),
+        totalCost,
+        fuelCost: costOf('FUEL'),
+        serviceCost: costOf('SERVICE'),
+        expenseCost: costOf('EXPENSE'),
+        costPerKm: costPerKm(logs, fuelLogs, totalCost),
         totalLiters: sum(fuelLogs.map((log) => log.liters)),
         avgMileage: measureFuel(logs).average,
-        lastLogDate: logs.length > 0 ? logs[0].date : null,
         lastPrice: fuelLogs[0]?.price_per_liter ?? null,
         usualGap: usualGap(logs),
     }
@@ -86,14 +103,14 @@ export function spentInMonth(logs: Log[], month: string): number {
 export function mileageTrend(logs: LogWithEfficiency[]) {
     return logs
         .filter((log) => log.efficiency !== null)
-        .sort((a, b) => a.odometer_reading - b.odometer_reading)
+        .sort((a, b) => a.odometer_reading! - b.odometer_reading!)
         .map((log) => ({ id: log.id, date: log.date, mileage: log.efficiency! }))
 }
 
 /** Logs by calendar month, newest first. */
 export function groupByMonth<T extends Log>(logs: T[]) {
     const newestFirst = [...logs].sort(
-        (a, b) => b.date.localeCompare(a.date) || b.odometer_reading - a.odometer_reading
+        (a, b) => b.date.localeCompare(a.date) || (b.odometer_reading ?? 0) - (a.odometer_reading ?? 0)
     )
     const months = new Map<string, T[]>()
     for (const log of newestFirst) {

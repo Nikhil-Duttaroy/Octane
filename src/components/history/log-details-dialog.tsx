@@ -1,7 +1,7 @@
 'use client'
 
 import { format, parseISO } from 'date-fns'
-import { Fuel, Pencil, Trash2, Wrench } from 'lucide-react'
+import { Pencil, Trash2 } from 'lucide-react'
 import { useState, useTransition, type ReactNode } from 'react'
 
 import {
@@ -31,6 +31,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { formatMoney, formatNumber } from '@/lib/format'
 import type { ActionResult, LogWithEfficiency } from '@/lib/types'
 import { cn } from '@/lib/utils'
+import { LOG_STYLE } from './log-style'
 
 interface LogDetailsDialogProps {
     log: LogWithEfficiency
@@ -65,18 +66,17 @@ export function LogDetailsDialog({ log, onClose }: LogDetailsDialogProps) {
     }
 
     const isService = log.type === 'SERVICE'
-    const Icon = isService ? Wrench : Fuel
-    const colorClass = isService ? 'bg-orange-500/10 text-orange-400' : 'bg-blue-500/10 text-blue-400'
+    const { Icon, color } = LOG_STYLE[log.type]
 
     return (
         <Dialog open onOpenChange={(open) => !open && onClose()}>
             <DialogContent>
                 <DialogHeader className="flex-row items-center gap-3">
-                    <span className={cn('rounded-full p-2.5', colorClass)}>
+                    <span className={cn('rounded-full p-2.5', color)}>
                         <Icon className="size-5" />
                     </span>
                     <div className="space-y-1.5">
-                        <DialogTitle>{isService ? log.service_type : 'Fuel'}</DialogTitle>
+                        <DialogTitle>{log.type === 'FUEL' ? 'Fuel' : log.service_type}</DialogTitle>
                         <DialogDescription>{format(parseISO(log.date), 'd MMMM yyyy')}</DialogDescription>
                     </div>
                 </DialogHeader>
@@ -87,7 +87,7 @@ export function LogDetailsDialog({ log, onClose }: LogDetailsDialogProps) {
                     <>
                         <dl className="grid grid-cols-2 gap-4 rounded-lg bg-muted p-4">
                             <Detail label="Cost">{formatMoney(log.cost ?? 0)}</Detail>
-                            <Detail label="Odometer">{formatNumber(log.odometer_reading)} km</Detail>
+                            {log.odometer_reading !== null && <Detail label="Odometer">{formatNumber(log.odometer_reading)} km</Detail>}
                             {log.type === 'FUEL' && (
                                 <>
                                     <Detail label="Volume">{formatNumber(log.liters ?? 0)} L</Detail>
@@ -164,7 +164,7 @@ function EditForm({ log, isPending, error, onSubmit, onCancel }: EditFormProps) 
     return (
         <form onSubmit={onSubmit} className="grid gap-4">
             {log.type !== 'FUEL' && (
-                <FormField label="Service" htmlFor="edit_service">
+                <FormField label={log.type === 'SERVICE' ? 'Service' : 'What for'} htmlFor="edit_service">
                     <Input id="edit_service" name="service_type" defaultValue={log.service_type ?? ''} required />
                 </FormField>
             )}
@@ -172,9 +172,11 @@ function EditForm({ log, isPending, error, onSubmit, onCancel }: EditFormProps) 
                 <FormField label="Cost (₹)" htmlFor="edit_cost">
                     <Input id="edit_cost" name="cost" type="number" inputMode="decimal" min="0" step="0.01" defaultValue={log.cost ?? 0} required />
                 </FormField>
-                <FormField label="Odometer (km)" htmlFor="edit_odometer">
-                    <Input id="edit_odometer" name="odometer_reading" type="number" inputMode="decimal" min="0" step="0.1" defaultValue={log.odometer_reading} required />
-                </FormField>
+                {log.type !== 'EXPENSE' && (
+                    <FormField label="Odometer (km)" htmlFor="edit_odometer">
+                        <Input id="edit_odometer" name="odometer_reading" type="number" inputMode="decimal" min="0" step="0.1" defaultValue={log.odometer_reading ?? undefined} required />
+                    </FormField>
+                )}
                 {log.type === 'FUEL' && (
                     <>
                         <FormField label="Litres" htmlFor="edit_liters">

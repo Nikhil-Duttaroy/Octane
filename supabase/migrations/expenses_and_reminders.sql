@@ -4,3 +4,9 @@
 
 -- Fuel: "I missed logging a fill-up before this"
 alter table public.logs add column if not exists missed_fill boolean not null default false;
+
+-- Expenses such as parking or insurance have no odometer reading. Everything else still needs one.
+alter table public.logs alter column odometer_reading drop not null;
+alter table public.logs drop constraint if exists logs_odometer_needed;
+alter table public.logs add constraint logs_odometer_needed
+  check (type = 'EXPENSE' or odometer_reading is not null);
