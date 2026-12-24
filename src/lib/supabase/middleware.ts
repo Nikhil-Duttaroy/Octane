@@ -1,10 +1,10 @@
 import { createServerClient } from '@supabase/ssr'
 import { NextResponse, type NextRequest } from 'next/server'
+import { isUnavailable } from './auth'
 
-export async function updateSession(request: NextRequest) {
-    let supabaseResponse = NextResponse.next({
-        request,
-    })
+/** Refreshes the session and sends signed-out visitors to login. */
+export async function updateSession(request: NextRequest, timeoutMs = 5000) {
+    let supabaseResponse = NextResponse.next({ request })
 
     const supabase = createServerClient(
         process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -15,14 +15,8 @@ export async function updateSession(request: NextRequest) {
                     return request.cookies.getAll()
                 },
                 setAll(cookiesToSet) {
-                    cookiesToSet.forEach(({ name, value, options }) =>
-                        request.cookies.set(name, value)
-                    )
-
-                    supabaseResponse = NextResponse.next({
-                        request,
-                    })
-
+                    cookiesToSet.forEach(({ name, value }) => request.cookies.set(name, value))
+                    supabaseResponse = NextResponse.next({ request })
                     cookiesToSet.forEach(({ name, value, options }) =>
                         supabaseResponse.cookies.set(name, value, options)
                     )
@@ -31,22 +25,27 @@ export async function updateSession(request: NextRequest) {
         }
     )
 
-    // refresh session if expired - required for Server Components
-    // https://supabase.com/docs/guides/auth/server-side/nextjs
-    const {
-        data: { user },
-    } = await supabase.auth.getUser()
+    // Refreshes the session if it has expired; Server Components can't do that themselves.
+    // The client retries an unreachable server for up to 30 seconds, so stop waiting sooner.
+    const result = await Promise.race([
+        supabase.auth.getUser(),
+        new Promise<null>((resolve) => setTimeout(resolve, timeoutMs, null)),
+    ])
+    const user = result?.data.user ?? null
+    const unavailable = !result || isUnavailable(result.error)
 
-    if (
-        !user &&
-        !request.nextUrl.pathname.startsWith('/login') &&
-        !request.nextUrl.pathname.startsWith('/auth')
-    ) {
-        // no user, potentially respond by redirecting the user to the login page
-        const url = request.nextUrl.clone()
-        url.pathname = '/login'
-        return NextResponse.redirect(url)
+    const { pathname } = request.nextUrl
+    if (user || pathname.startsWith('/login') || pathname.startsWith('/auth')) {
+        return supabaseResponse
     }
 
-    return supabaseResponse
+    if (unavailable) {
+        // Build a new response so the session cookies stay as they are: you're still
+        // signed in once Supabase is back.
+        return request.method === 'GET'
+            ? NextResponse.rewrite(new URL('/unavailable', request.url), { status: 503 })
+            : new NextResponse('Supabase is unavailable', { status: 503 })
+    }
+
+    return NextResponse.redirect(new URL('/login', request.url))
 }

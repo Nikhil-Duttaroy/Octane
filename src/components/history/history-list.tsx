@@ -1,105 +1,86 @@
 'use client'
 
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import {
-    Table,
-    TableBody,
-    TableCell,
-    TableHead,
-    TableHeader,
-    TableRow,
-} from "@/components/ui/table"
-import { Wrench, Fuel } from 'lucide-react'
-import { format } from 'date-fns'
+import { format, parseISO } from 'date-fns'
+import { Fuel, Wrench } from 'lucide-react'
 import { useState } from 'react'
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { formatMoney, formatNumber } from '@/lib/format'
+import { groupByMonth } from '@/lib/fuel'
+import type { LogWithEfficiency } from '@/lib/types'
+import { cn } from '@/lib/utils'
 import { LogDetailsDialog } from './log-details-dialog'
 
-interface HistoryListProps {
-    logs: any[]
-}
-
-export function HistoryList({ logs }: HistoryListProps) {
-    const [selectedLog, setSelectedLog] = useState<any>(null)
-
-    // Sort logs by odometer just in case, though they come sorted.
-    // We need to know who is "latest" (index 0).
-    const isLatest = selectedLog && logs.length > 0 && selectedLog.id === logs[0].id
+export function HistoryList({ logs }: { logs: LogWithEfficiency[] }) {
+    const [selectedLog, setSelectedLog] = useState<LogWithEfficiency | null>(null)
 
     return (
         <>
-            <Card>
-                <CardHeader>
+            <Card className="gap-4 py-5">
+                <CardHeader className="px-5">
                     <CardTitle>History</CardTitle>
                 </CardHeader>
-                <CardContent>
-                    {logs.length === 0 ? (
-                        <p className="text-muted-foreground text-sm text-center py-8">No logs found. Add your first fuel entry!</p>
-                    ) : (
-                        <Table>
-                            <TableHeader>
-                                <TableRow>
-                                    <TableHead className="w-[30px]"></TableHead>
-                                    <TableHead>Date</TableHead>
-                                    <TableHead className="hidden md:table-cell">Odo</TableHead>
-                                    <TableHead>Activity</TableHead>
-                                    <TableHead className="hidden sm:table-cell">Efficiency</TableHead>
-                                    <TableHead className="text-right">Cost</TableHead>
-                                </TableRow>
-                            </TableHeader>
-                            <TableBody>
-                                {logs.map((log: any) => (
-                                    <TableRow
-                                        key={log.id}
-                                        className="cursor-pointer hover:bg-muted/50"
-                                        onClick={() => setSelectedLog(log)}
-                                    >
-                                        <TableCell>
-                                            {log.type === 'SERVICE' ? (
-                                                <div className="p-1.5 bg-orange-100 dark:bg-orange-900/30 rounded-full w-fit">
-                                                    <Wrench className="h-3.5 w-3.5 text-orange-600 dark:text-orange-400" />
-                                                </div>
-                                            ) : (
-                                                <div className="p-1.5 bg-blue-100 dark:bg-blue-900/30 rounded-full w-fit">
-                                                    <Fuel className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400" />
-                                                </div>
-                                            )}
-                                        </TableCell>
-                                        <TableCell className="font-medium text-xs sm:text-sm whitespace-nowrap">{format(new Date(log.date), 'MMM d')}</TableCell>
-                                        <TableCell className="text-xs sm:text-sm hidden md:table-cell">{log.odometer_reading}</TableCell>
-                                        <TableCell className="text-xs sm:text-sm">
-                                            {log.type === 'SERVICE' ? (
-                                                <span className="font-medium line-clamp-1">{log.service_type}</span>
-                                            ) : (
-                                                <div className="flex flex-col sm:block">
-                                                    <span>{log.liters} L</span>
-                                                    <span className="text-muted-foreground text-[10px] sm:ml-1">@ ₹{log.price_per_liter}</span>
-                                                </div>
-                                            )}
-                                        </TableCell>
-                                        <TableCell className="hidden sm:table-cell">
-                                            {log.type === 'FUEL' && log.efficiency > 0 ? (
-                                                <span className="inline-flex items-center rounded-md bg-green-50 px-2 py-1 text-xs font-medium text-green-700 ring-1 ring-inset ring-green-600/20 whitespace-nowrap">
-                                                    {log.efficiency.toFixed(1)} km/L
-                                                </span>
-                                            ) : <span className="text-muted-foreground">-</span>}
-                                        </TableCell>
-                                        <TableCell className="text-right font-bold text-xs sm:text-sm">
-                                            {log.cost ? `₹${log.cost}` : '-'}
-                                        </TableCell>
-                                    </TableRow>
-                                ))}
-                            </TableBody>
-                        </Table>
+                <CardContent className="space-y-6 px-5">
+                    {logs.length === 0 && (
+                        <p className="py-8 text-center text-sm text-muted-foreground">Nothing logged yet. Add your first fill-up!</p>
                     )}
+                    {groupByMonth(logs).map(({ month, logs, total }) => (
+                        <section key={month}>
+                            <div className="flex items-baseline justify-between border-b pb-2 text-sm text-muted-foreground">
+                                <h3>{format(parseISO(`${month}-01`), 'MMMM yyyy')}</h3>
+                                <span>{formatMoney(total)}</span>
+                            </div>
+                            <ul className="divide-y">
+                                {logs.map((log) => (
+                                    <li key={log.id}>
+                                        <LogRow log={log} onClick={() => setSelectedLog(log)} />
+                                    </li>
+                                ))}
+                            </ul>
+                        </section>
+                    ))}
                 </CardContent>
             </Card>
 
-            <LogDetailsDialog
-                log={selectedLog}
-                isOpen={!!selectedLog}
-                onClose={() => setSelectedLog(null)}
-                isLatest={isLatest}
-            />
+            {/* Mounted per log, so edit mode and errors never carry over to the next one */}
+            {selectedLog && (
+                <LogDetailsDialog key={selectedLog.id} log={selectedLog} onClose={() => setSelectedLog(null)} />
+            )}
         </>
+    )
+}
+
+function LogRow({ log, onClick }: { log: LogWithEfficiency; onClick: () => void }) {
+    const isFuel = log.type === 'FUEL'
+    const Icon = isFuel ? Fuel : Wrench
+
+    return (
+        <button type="button" onClick={onClick} className="-mx-2 flex w-[calc(100%+1rem)] cursor-pointer items-center gap-3 rounded-md px-2 py-3 text-left transition-colors outline-none hover:bg-muted focus-visible:ring-[3px] focus-visible:ring-ring/50">
+            <span className={cn('rounded-full p-2', isFuel ? 'bg-blue-500/10 text-blue-400' : 'bg-orange-500/10 text-orange-400')}>
+                <Icon className="size-4" />
+            </span>
+            <span className="min-w-0 flex-1">
+                <span className="block truncate font-medium">
+                    {isFuel ? (
+                        <>
+                            <span>{`${formatNumber(log.liters ?? 0)} L`}</span>
+                            <span className="text-sm font-normal text-muted-foreground"> at {formatMoney(log.price_per_liter ?? 0)}</span>
+                        </>
+                    ) : (
+                        log.service_type
+                    )}
+                </span>
+                <span className="block text-xs text-muted-foreground">
+                    {format(parseISO(log.date), 'd MMM')} · {formatNumber(log.odometer_reading)} km
+                </span>
+            </span>
+            <span className="text-right">
+                <span className="block font-medium">{formatMoney(log.cost ?? 0)}</span>
+                {isFuel && (log.efficiency !== null || !log.is_full_tank) && (
+                    <span className="block text-xs text-muted-foreground">
+                        {log.efficiency !== null ? `${log.efficiency.toFixed(1)} km/L` : 'Partial'}
+                    </span>
+                )}
+            </span>
+        </button>
     )
 }

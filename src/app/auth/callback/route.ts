@@ -5,7 +5,9 @@ export async function GET(request: Request) {
     const { searchParams, origin } = new URL(request.url)
     const code = searchParams.get('code')
     // if "next" is in param, use it as the redirect URL
-    const next = searchParams.get('next') ?? '/'
+    // (only a path on this site: "@evil.com" would turn the origin into a username)
+    const requested = searchParams.get('next') ?? '/'
+    const next = requested.startsWith('/') ? requested : '/'
 
     if (code) {
         const supabase = await createClient()
@@ -24,6 +26,6 @@ export async function GET(request: Request) {
         }
     }
 
-    // return the user to an error page with instructions
-    return NextResponse.redirect(`${origin}/login?error=auth-code-error`)
+    const reason = "That sign-in link didn't work. Request a new one and open it in this same browser."
+    return NextResponse.redirect(`${origin}/login?error=${encodeURIComponent(reason)}`)
 }

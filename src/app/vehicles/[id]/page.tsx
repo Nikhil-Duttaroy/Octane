@@ -1,13 +1,17 @@
 import { redirect } from 'next/navigation'
+import { ArrowLeft, Bike, Car } from 'lucide-react'
+import Link from 'next/link'
+import { format, parseISO } from 'date-fns'
+import type { ReactNode } from 'react'
 import { getVehicleDetails, getVehicleLogs, getVehicleStats } from '@/app/fuel/actions'
 import { getServiceSchedules } from '@/app/reminders/actions'
 import { AddFuelDialog } from '@/components/fuel/add-fuel-dialog'
-import { ServiceList } from '@/components/reminders/service-list'
+import { MileageChart } from '@/components/fuel/mileage-chart'
 import { HistoryList } from '@/components/history/history-list'
+import { ServiceList } from '@/components/reminders/service-list'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import { ArrowLeft, Car, Bike, Calendar, Fuel, TrendingUp } from 'lucide-react'
-import Link from 'next/link'
-import { format } from 'date-fns'
+import { formatMoney, formatNumber } from '@/lib/format'
+import { mileageTrend } from '@/lib/fuel'
 
 interface PageProps {
     params: Promise<{ id: string }>
@@ -16,94 +20,83 @@ interface PageProps {
 export default async function VehicleDetailsPage({ params }: PageProps) {
     const { id } = await params
     const vehicle = await getVehicleDetails(id)
-    const logs = await getVehicleLogs(id)
-    const stats = await getVehicleStats(id)
-    const schedules = await getServiceSchedules(id)
 
     if (!vehicle) {
         redirect('/')
     }
 
+    const [logs, stats, schedules] = await Promise.all([
+        getVehicleLogs(id),
+        getVehicleStats(id),
+        getServiceSchedules(id),
+    ])
+
     const Icon = vehicle.type === 'Car' ? Car : Bike
+    const makeAndModel = [vehicle.make, vehicle.model].filter(Boolean).join(' ')
 
     return (
-        <div className="min-h-screen bg-background p-4 sm:p-8">
-            <div className="max-w-4xl mx-auto space-y-8">
-                {/* Header */}
-                <div className="flex flex-col gap-4">
-                    <Link href="/" className="text-sm text-muted-foreground hover:text-primary flex items-center gap-1 transition-colors">
-                        <ArrowLeft className="h-4 w-4" /> Back to Dashboard
-                    </Link>
-                    <div className="flex justify-between items-start">
-                        <div className="flex items-center gap-4">
-                            <div className="p-3 bg-primary/10 rounded-full">
-                                <Icon className="h-8 w-8 text-primary" />
-                            </div>
-                            <div>
-                                <h1 className="text-3xl font-bold tracking-tight">{vehicle.name}</h1>
-                                <p className="text-muted-foreground">{vehicle.make} {vehicle.model} • {vehicle.current_odometer} km</p>
-                            </div>
-                        </div>
-                        <AddFuelDialog vehicleId={vehicle.id} currentOdometer={vehicle.current_odometer} />
+        <div className="mx-auto min-h-screen max-w-5xl space-y-4 p-4 sm:space-y-6 sm:p-8">
+            <Link href="/" className="-mt-2 inline-flex min-h-11 items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground">
+                <ArrowLeft className="size-4" /> Vehicles
+            </Link>
+
+            <header className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                <div className="flex min-w-0 items-center gap-3">
+                    <div className="rounded-full bg-primary/10 p-3">
+                        <Icon className="size-7 text-primary" />
+                    </div>
+                    <div className="min-w-0">
+                        <h1 className="truncate text-2xl font-semibold tracking-tight">{vehicle.name}</h1>
+                        <p className="truncate text-sm text-muted-foreground">
+                            {[makeAndModel, `${formatNumber(vehicle.current_odometer)} km`].filter(Boolean).join(' · ')}
+                        </p>
                     </div>
                 </div>
+                <AddFuelDialog
+                    vehicleId={vehicle.id}
+                    vehicleName={vehicle.name}
+                    currentOdometer={vehicle.current_odometer}
+                    lastPrice={stats.lastPrice}
+                    className="h-12 w-full sm:h-10 sm:w-auto"
+                />
+            </header>
 
-                {/* Stats Grid */}
-                <div className="grid gap-4 md:grid-cols-4">
-                    <Card>
-                        <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                            <CardTitle className="text-sm font-medium">Avg Mileage</CardTitle>
-                            <TrendingUp className="h-4 w-4 text-muted-foreground" />
-                        </CardHeader>
-                        <CardContent>
-                            <div className="text-2xl font-bold">{stats.avgMileage.toFixed(1)} <span className="text-xs font-normal text-muted-foreground">km/L</span></div>
-                        </CardContent>
-                    </Card>
-                    <Card>
-                        <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                            <CardTitle className="text-sm font-medium">Total Spent</CardTitle>
-                            <span className="text-xs text-muted-foreground">All time</span>
-                        </CardHeader>
-                        <CardContent>
-                            <div className="text-2xl font-bold">₹{stats.totalCost.toLocaleString()}</div>
-                        </CardContent>
-                    </Card>
-                    <Card>
-                        <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                            <CardTitle className="text-sm font-medium">Total Fuel</CardTitle>
-                            <Fuel className="h-4 w-4 text-muted-foreground" />
-                        </CardHeader>
-                        <CardContent>
-                            <div className="text-2xl font-bold">{stats.totalLiters.toFixed(1)} L</div>
-                        </CardContent>
-                    </Card>
-                    <Card>
-                        <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                            <CardTitle className="text-sm font-medium">Last Log</CardTitle>
-                            <Calendar className="h-4 w-4 text-muted-foreground" />
-                        </CardHeader>
-                        <CardContent>
-                            <div className="text-2xl font-bold">{stats.lastLogDate ? format(new Date(stats.lastLogDate), 'MMM d') : '-'}</div>
-                        </CardContent>
-                    </Card>
+            <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border bg-border sm:grid-cols-4">
+                <Stat label="Average mileage" value={stats.avgMileage?.toFixed(1) ?? '–'} unit="km/L" note={stats.avgMileage === null && 'Needs two full tanks'} />
+                <Stat label="Total spent" value={formatMoney(stats.totalCost)} note={stats.totalCost > stats.fuelCost && `${formatMoney(stats.totalCost - stats.fuelCost)} on service`} />
+                <Stat label="Fuel used" value={stats.totalLiters.toFixed(1)} unit="L" />
+                <Stat label="Last log" value={stats.lastLogDate ? format(parseISO(stats.lastLogDate), 'd MMM') : '–'} />
+            </dl>
+
+            {/* Phones: chart, service, history. Wider: service sits beside the other two. */}
+            <div className="grid items-start gap-4 md:grid-cols-3 md:gap-6">
+                <Card className="gap-4 py-5 md:col-span-2">
+                    <CardHeader className="px-5">
+                        <CardTitle>Mileage per full tank (km/L)</CardTitle>
+                    </CardHeader>
+                    <CardContent className="px-5">
+                        <MileageChart trend={mileageTrend(logs)} average={stats.avgMileage} />
+                    </CardContent>
+                </Card>
+                <div className="md:row-span-2">
+                    <ServiceList vehicleId={vehicle.id} currentOdometer={vehicle.current_odometer} schedules={schedules} />
                 </div>
-
-                <div className="grid gap-8 md:grid-cols-3">
-                    {/* Main Content (History) */}
-                    <div className="md:col-span-2 space-y-6">
-                        <HistoryList logs={logs} />
-                    </div>
-
-                    {/* Sidebar (Service Reminders) */}
-                    <div className="space-y-6">
-                        <ServiceList
-                            vehicleId={vehicle.id}
-                            currentOdometer={vehicle.current_odometer}
-                            schedules={schedules}
-                        />
-                    </div>
+                <div className="md:col-span-2">
+                    <HistoryList logs={logs} />
                 </div>
             </div>
+        </div>
+    )
+}
+
+function Stat({ label, value, unit, note }: { label: string; value: string; unit?: string; note?: ReactNode }) {
+    return (
+        <div className="bg-card p-4">
+            <dt className="text-xs text-muted-foreground">{label}</dt>
+            <dd className="mt-1 text-xl font-semibold sm:text-2xl">
+                {value} {unit && <span className="text-sm font-normal text-muted-foreground">{unit}</span>}
+                {note && <span className="block text-xs font-normal text-muted-foreground">{note}</span>}
+            </dd>
         </div>
     )
 }

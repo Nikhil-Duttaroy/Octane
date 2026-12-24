@@ -1,55 +1,47 @@
 import { createClient } from '@/lib/supabase/server'
-import { redirect } from 'next/navigation'
-import { Button } from '@/components/ui/button'
-import { getVehicles } from './vehicles/actions'
+import { requireUser } from '@/lib/supabase/auth'
 import { AddVehicleDialog } from '@/components/vehicles/add-vehicle-dialog'
 import { VehicleCard } from '@/components/vehicles/vehicle-card'
+import { UserMenu } from '@/components/user-menu'
+import { getVehicleSummaries } from './vehicles/actions'
 
 export default async function Dashboard() {
   const supabase = await createClient()
-
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
-
-  if (!user) {
-    redirect('/login')
-  }
-
-  const vehicles = await getVehicles()
+  const user = await requireUser(supabase)
+  const summaries = await getVehicleSummaries()
 
   return (
-    <div className="min-h-screen bg-background p-4 sm:p-8">
-      <div className="max-w-4xl mx-auto space-y-8">
-        <header className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-          <div>
-            <h1 className="text-3xl font-bold tracking-tight text-foreground">Dashboard</h1>
-            <p className="text-muted-foreground">Welcome back, {user.email}</p>
-          </div>
-          <div className="flex gap-2 w-full sm:w-auto">
-            <AddVehicleDialog />
-            <form action="/auth/signout" method="post">
-              <Button variant="outline" className="w-full sm:w-auto">Sign Out</Button>
-            </form>
-          </div>
-        </header>
+    <div className="mx-auto min-h-screen max-w-4xl space-y-6 p-4 sm:space-y-8 sm:p-8">
+      <header className="flex items-center justify-between">
+        <div className="flex items-center gap-2.5">
+          {/* eslint-disable-next-line @next/next/no-img-element -- a 1 KB SVG needs no optimising */}
+          <img src="/icon.svg" alt="" className="size-9 rounded-lg border" />
+          <h1 className="text-xl font-semibold tracking-tight">Octane</h1>
+        </div>
+        <UserMenu email={user.email ?? ''} />
+      </header>
 
-        <main>
-          {vehicles.length === 0 ? (
-            <div className="text-center py-12 border-2 border-dashed border-border rounded-xl bg-card/50">
-              <h3 className="text-lg font-semibold text-foreground">No vehicles found</h3>
-              <p className="text-muted-foreground mb-6">Add your first vehicle to start tracking fuel.</p>
-              <AddVehicleDialog />
+      <main>
+        {summaries.length === 0 ? (
+          <div className="rounded-xl border-2 border-dashed bg-card/50 px-6 py-12 text-center">
+            <h2 className="text-lg font-semibold">No vehicles yet</h2>
+            <p className="mb-6 text-muted-foreground">Add your first vehicle to start tracking fuel.</p>
+            <AddVehicleDialog />
+          </div>
+        ) : (
+          <div className="space-y-4">
+            <div className="flex items-center justify-between">
+              <h2 className="text-lg font-semibold">Your vehicles</h2>
+              <AddVehicleDialog variant="outline" />
             </div>
-          ) : (
-            <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-              {vehicles.map((vehicle) => (
-                <VehicleCard key={vehicle.id} vehicle={vehicle} />
+            <div className="grid gap-4 md:grid-cols-2">
+              {summaries.map((summary) => (
+                <VehicleCard key={summary.vehicle.id} summary={summary} />
               ))}
             </div>
-          )}
-        </main>
-      </div>
+          </div>
+        )}
+      </main>
     </div>
   )
 }
