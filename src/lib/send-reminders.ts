@@ -36,7 +36,7 @@ export async function sendDueReminders({ supabase, date, send }: Options) {
         supabase.from('logs').select('vehicle_id, date, odometer_reading').gte('date', ninetyDaysAgo),
     ])
     const loadError = devices.error ?? vehicles.error ?? schedules.error ?? logs.error
-    if (loadError) throw new Error('The daily check could not read the database', { cause: loadError })
+    if (loadError) throw new Error(`The daily check could not read the database: ${reason(loadError)}`, { cause: loadError })
 
     const failures: unknown[] = []
     for (const vehicle of vehicles.data as (Vehicle & { user_id: string })[]) {
@@ -72,9 +72,12 @@ export async function sendDueReminders({ supabase, date, send }: Options) {
     }
 
     if (failures.length > 0) {
-        throw new Error(`${failures.length} notification${failures.length === 1 ? '' : 's'} failed`, { cause: failures[0] })
+        throw new Error(`${failures.length} notification${failures.length === 1 ? '' : 's'} failed: ${reason(failures[0])}`, { cause: failures[0] })
     }
 }
+
+/** Netlify's log only shows an error's own message, not what caused it. */
+const reason = (error: unknown) => String((error as { message?: string })?.message ?? error).slice(0, 200)
 
 function ridingOf(vehicle: Vehicle, logs: Log[], date: string): Riding {
     const readings = logs.filter((log) => log.odometer_reading !== null)

@@ -238,12 +238,17 @@ describe('with Supabase', () => {
             })
             expect(sent.map(([to]) => to)).toEqual(['phone'])
             expect(supabase.tables.service_schedules[0].notified_stage).toBe(7)
-            expect(error?.message).toMatch(/1 notification/)
+            expect(error?.message).toBe('1 notification failed: 500')
         })
 
         test('a database failure is reported instead of looking like nothing is due', async () => {
             supabase.failWhen(() => 540)
             expect((await run()).error).toBeTruthy()
+        })
+
+        test('a refused key is named as the reason', async () => {
+            supabase.refuseKey('secret')
+            expect((await run()).error?.message).toBe('The daily check could not read the database: Invalid API key')
         })
     })
 

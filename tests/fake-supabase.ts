@@ -18,6 +18,7 @@ export const USER = {
 export async function startFakeSupabase(port = 0) {
     const tables: Record<string, Row[]> = { vehicles: [], logs: [], service_schedules: [], push_subscriptions: [] }
     let failure: Failure = () => undefined
+    let refusedKey: string | undefined
     let nextId = 1
 
     const server = createServer(async (req, res) => {
@@ -34,6 +35,8 @@ export async function startFakeSupabase(port = 0) {
             res.writeHead(failStatus, { 'Content-Type': 'text/html' })
             return res.end('<html>unavailable</html>')
         }
+
+        if (refusedKey && req.headers.apikey === refusedKey) return send(401, { message: 'Invalid API key' })
 
         if (url.pathname === '/auth/v1/user') return send(200, USER)
         if (url.pathname === '/auth/v1/logout') return send(204)
@@ -98,8 +101,12 @@ export async function startFakeSupabase(port = 0) {
         failWhen(rule: Failure) {
             failure = rule
         },
+        refuseKey(key: string) {
+            refusedKey = key
+        },
         reset() {
             failure = () => undefined
+            refusedKey = undefined
             for (const name of Object.keys(tables)) tables[name] = []
         },
         close: () => new Promise((resolve) => server.close(resolve)),
